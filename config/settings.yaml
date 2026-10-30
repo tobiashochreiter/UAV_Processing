@@ -1,0 +1,11 @@
+# Globale Einstellungen für die UAV-Pipeline
+paths:
+  raw_data_dir: "data/raw"
+  output_dir: "data/output"
+
+sensors:
+  default_sensor: "DJI_M3M"
+  bands: ["RGB", "Green", "Red", "RedEdge", "NIR"]
+
+processing:
+  odm_server_url: "http://localhost:3000"

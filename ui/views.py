@@ -12,23 +12,13 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from core.precheck import run_full_precheck  
-from core.precheck_sub.file_sorter import execute_m3m_copy
+from ui.components import open_folder_dialog, open_file_dialog
 
-def open_folder_dialog():
-    """Öffnet das native Windows-Fenster sicher über einen Subprozess (verhindert Streamlit-Crash)."""
-    # Ein winziges, isoliertes Python-Skript wird im Hintergrund gestartet, nur um das Tkinter-Fenster anzuzeigen
-    cmd = [
-        sys.executable, "-c",
-        "import tkinter as tk; from tkinter import filedialog; root = tk.Tk(); root.withdraw(); root.attributes('-topmost', True); print(filedialog.askdirectory())"
-    ]
-    try:
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
-        folder_path = result.stdout.strip()
-        return folder_path if folder_path else None
-    except Exception as e:
-        st.error(f"Fehler beim Öffnen des Dialogs: {e}")
-        return None
+from core.precheck.main import run_full_precheck  
+from core.precheck.file_sorter import execute_m3m_copy
+from core.ppk.main import run_ppk_processing
+
+
 
 def render_precheck_tab():
     """Vollständige Precheck- und Dateisortier-Ansicht im ersten Tab."""
@@ -127,7 +117,100 @@ def render_precheck_tab():
                         st.warning(f"Kopiervorgang beendet, aber es gab {copy_res['errors']} Fehler. Bitte Logs im Ordner prüfen: {copy_res['logdir']}")
 
 
+
 def render_processing_tab():
-    """Platzhalter für den nächsten Schritt (Prozessierung / PPK)."""
-    st.header("2. Pipeline-Prozessierung")
-    st.write("Starten Sie PPK, Radiometrie und SfM.")
+    """Renders the PPK processing tab with configuration options and explorer file selection."""
+    st.header("2. Pipeline Processing & PPK")
+    st.write("Perform precise GNSS post-processing (PPK) for your UAV flight data using RTKLIB.")
+
+    # --- Session State Initialization for PPK ---
+    if "ppk_obs" not in st.session_state:
+        st.session_state["ppk_obs"] = ""
+    if "ppk_nav" not in st.session_state:
+        st.session_state["ppk_nav"] = ""
+    if "ppk_base" not in st.session_state:
+        st.session_state["ppk_base"] = ""
+    if "ppk_out" not in st.session_state:
+        st.session_state["ppk_out"] = ""
+
+    # --- Input Fields with Explorer Buttons ---
+    col1, col2 = st.columns(2)
+
+    with col1:
+        # 1. Rover OBS File
+        if st.button("📁 Browse Rover OBS (.obs)", key="btn_ppk_obs"):
+            file_path = open_file_dialog()
+            if file_path:
+                st.session_state["ppk_obs"] = file_path
+                st.rerun()
+        obs_input = st.text_input("Rover Observation File (.obs)", key="ppk_obs")
+
+        # 2. Navigation File
+        if st.button("📁 Browse Navigation File (.nav)", key="btn_ppk_nav"):
+            file_path = open_file_dialog()
+            if file_path:
+                st.session_state["ppk_nav"] = file_path
+                st.rerun()
+        nav_input = st.text_input("Navigation File (.nav)", key="ppk_nav")
+
+    with col2:
+        # 3. Base Station OBS File
+        if st.button("📁 Browse Base OBS File", key="btn_ppk_base"):
+            file_path = open_file_dialog()
+            if file_path:
+                st.session_state["ppk_base"] = file_path
+                st.rerun()
+        base_input = st.text_input("Base Station Observation File", key="ppk_base")
+
+        # 4. Output Directory (Folder Dialog)
+        if st.button("📁 Browse Output Directory", key="btn_ppk_out"):
+            folder_path = open_folder_dialog()
+            if folder_path:
+                st.session_state["ppk_out"] = folder_path
+                st.rerun()
+        out_input = st.text_input("Output Directory for .pos File (optional)", key="ppk_out")
+
+    # --- Advanced Settings Expander ---
+    with st.expander("⚙️ Advanced RTKLIB Settings"):
+        col_opt1, col_opt2 = st.columns(2)
+        
+        with col_opt1:
+            mode_options = {"Kinematic": 2, "DGPS": 1, "Single": 0}
+            mode_label = st.selectbox("Positioning Mode", list(mode_options.keys()), index=0)
+            mode = mode_options[mode_label]
+            
+            soltype_options = {"Forward": 0, "Backward": 1, "Combined": 2}
+            soltype_label = st.selectbox("Solution Type", list(soltype_options.keys()), index=2)
+            soltype = soltype_options[soltype_label]
+            
+            nf = st.selectbox("Frequencies (NF)", [1, 2], index=1)
+        
+        with col_opt2:
+            elmask = st.number_input("Elevation Mask (Degrees)", value=15.0, min_value=0.0, max_value=45.0)
+            ionoopt = st.selectbox("Ionosphere Correction", [0, 1, 2], index=1, format_func=lambda x: ["OFF", "Broadcast", "SBAS"][x])
+            tropopt = st.selectbox("Troposphere Correction", [0, 1, 2], index=1, format_func=lambda x: ["OFF", "Saastamoinen", "GPT"][x])
+
+    st.markdown("---")
+
+    # --- Execution Button ---
+    if st.button("🚀 Start PPK Post-Processing", type="primary"):
+        if obs_input and nav_input and base_input:
+            with st.spinner("Calculating precise camera coordinates via RTKLIB PPK..."):
+                try:
+                    pos_result = run_ppk_processing(
+                        obs_file=obs_input,
+                        nav_file=nav_input,
+                        base_file=base_input,
+                        out_dir=out_input if out_input else None,
+                        mode=mode,
+                        soltype=soltype,
+                        nf=nf,
+                        elmask=elmask,
+                        ionoopt=ionoopt,
+                        tropopt=tropopt
+                    )
+                    st.success(f"PPK successfully completed! Result file:\n`{pos_result}`")
+                except Exception as ex:
+                    st.error(f"Error during processing: {ex}")
+        else:
+            st.warning("Please provide paths for Rover OBS, Navigation, and Base OBS files.")

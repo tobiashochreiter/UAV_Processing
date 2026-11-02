@@ -9,9 +9,8 @@ def get_image_metadata(image_path:str) -> dict:
 
 
 
-
 def scan_metadata(image_folder: str) -> dict:
     """Liest EXIF/XMP-Tags aller Bilder in einem Ordner aus."""
-    print(f"[Precheck] Scanne Metadaten in: {image_folder}")
     # TODO: Integration von ExifTool oder exifread/pyexif
+    
     return {"status": "success", "image_count": 0}

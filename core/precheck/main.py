@@ -6,7 +6,7 @@ Modul 1: Precheck & Metadaten-Scan
 """
 
 
-from core.precheck_sub.file_sorter import analyze_m3m_folder, execute_m3m_copy
+from core.precheck.file_sorter import analyze_m3m_folder, execute_m3m_copy
 
 def run_full_precheck(
     raw_dir_str: str, 

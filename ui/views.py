@@ -17,6 +17,7 @@ from ui.components import open_folder_dialog, open_file_dialog
 from core.precheck.main import run_full_precheck  
 from core.precheck.file_sorter import execute_m3m_copy
 from core.ppk.main import run_ppk_processing
+from config.handler import load_config
 
 
 
@@ -118,23 +119,30 @@ def render_precheck_tab():
 
 
 
-def render_processing_tab():
+def render_ppk_tab():
     """Renders the PPK processing tab with configuration options and explorer file selection."""
     st.header("2. Pipeline Processing & PPK")
     st.write("Perform precise GNSS post-processing (PPK) for your UAV flight data using RTKLIB.")
 
     # --- Session State Initialization for PPK ---
+    cfg = load_config()
+    #default_out_dir = cfg.get("paths", {}).get("out_dir", "")
+    default_obs_file = cfg.get("paths", {}).get("last_obs_file", "")
+    default_nav_dir = Path(default_obs_file).parent
+    rnx2rtkp_path = cfg.get("paths", {}).get("rtklib_path", "")
+
     if "ppk_obs" not in st.session_state:
-        st.session_state["ppk_obs"] = ""
+        st.session_state["ppk_obs"] = str(default_obs_file)
     if "ppk_nav" not in st.session_state:
         st.session_state["ppk_nav"] = ""
     if "ppk_base" not in st.session_state:
         st.session_state["ppk_base"] = ""
     if "ppk_out" not in st.session_state:
-        st.session_state["ppk_out"] = ""
+        st.session_state["ppk_out"] = str(default_nav_dir)
 
     # --- Input Fields with Explorer Buttons ---
     col1, col2 = st.columns(2)
+
 
     with col1:
         # 1. Rover OBS File
@@ -172,7 +180,7 @@ def render_processing_tab():
 
     # --- Advanced Settings Expander ---
     with st.expander("⚙️ Advanced RTKLIB Settings"):
-        col_opt1, col_opt2 = st.columns(2)
+        col_opt1, col_opt2, col_opt3 = st.columns(3)
         
         with col_opt1:
             mode_options = {"Kinematic": 2, "DGPS": 1, "Single": 0}
@@ -190,6 +198,17 @@ def render_processing_tab():
             ionoopt = st.selectbox("Ionosphere Correction", [0, 1, 2], index=1, format_func=lambda x: ["OFF", "Broadcast", "SBAS"][x])
             tropopt = st.selectbox("Troposphere Correction", [0, 1, 2], index=1, format_func=lambda x: ["OFF", "Saastamoinen", "GPT"][x])
 
+        with col_opt3:
+            '''X 13.27696987
+            Y 46.98610233
+            Z 2390.023
+            '''
+            base_lat = st.number_input("Base Station Latitude (decimal degrees)", value=46.98610233, format="%.8f")
+            base_lon = st.number_input("Base Station Longitude (decimal degrees)", value=13.27696987, format="%.8f")
+            base_height = st.number_input("Base Station Height (meters)", value=2390.023, format="%.3f")
+
+            base_coords = (base_lat, base_lon, base_height)
+
     st.markdown("---")
 
     # --- Execution Button ---
@@ -198,6 +217,7 @@ def render_processing_tab():
             with st.spinner("Calculating precise camera coordinates via RTKLIB PPK..."):
                 try:
                     pos_result = run_ppk_processing(
+                        rnx2rtkp_path= rnx2rtkp_path,
                         obs_file=obs_input,
                         nav_file=nav_input,
                         base_file=base_input,
@@ -207,7 +227,8 @@ def render_processing_tab():
                         nf=nf,
                         elmask=elmask,
                         ionoopt=ionoopt,
-                        tropopt=tropopt
+                        tropopt=tropopt,
+                        base_coords=base_coords
                     )
                     st.success(f"PPK successfully completed! Result file:\n`{pos_result}`")
                 except Exception as ex:

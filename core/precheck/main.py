@@ -8,6 +8,7 @@ Modul 1: Precheck & Metadaten-Scan
 
 from core.precheck.file_sorter import analyze_m3m_folder, execute_m3m_copy
 
+
 def run_full_precheck(
     raw_dir_str: str, 
     out_dir_str: str, 
@@ -18,7 +19,8 @@ def run_full_precheck(
     Führt den kompletten Precheck-Workflow aus.
     Hier können später noch weitere Prüfungen (z.B. MRK-Validator, EXIF-Check) ergänzt werden.
     """
-    
+
+
     # 1. Schritt: Den File-Sorter / Ordner-Analyser aufrufen
     sorter_result = analyze_m3m_folder(
         raw_dir_str=raw_dir_str,

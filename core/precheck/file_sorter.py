@@ -14,6 +14,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from config.handler import update_config_path
 
 
 FOLDER_RE = re.compile(r"^DJI_(\d{12})_(\d{3})(?:_(.+))?$")
@@ -362,6 +363,17 @@ def execute_m3m_copy(plan: list, out_dir_str: str) -> dict:
         w.writerows(log_rows)
 
     c = Counter(r["status"].split(":")[0] for r in log_rows)
+
+    # --- AUTOMATISCHES SPEICHERN IN DIE CONFIG.YAML ---
+    if errors == 0:
+        update_config_path("out_dir", str(out))
+        
+        # Nach einer kopierten .obs-Datei (Rover-Beobachtung) im Plan suchen
+        obs_files = [r["dst"] for r in plan if r["dst"].suffix.lower() == ".obs"]
+        if obs_files:
+            # Die erste gefundene .obs-Datei direkt als Default für PPK speichern
+            update_config_path("last_obs_file", str(obs_files[0]))
+
     return {
         "status": "SUCCESS" if errors == 0 else "WARNING",
         "copied": c.get('copied', 0),

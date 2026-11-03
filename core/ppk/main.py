@@ -4,12 +4,18 @@ Modul 2: Automatisierte PPK-Nachberechnung (RTKlib)
 - Verrechnet Drohnen-OBS-Daten mit Basisstation/EPOS-RINEX
 - Aktualisiert die Bild-Georeferenzierung
 """
+import cmd
 import os
+import math
 from pathlib import Path
+import subprocess
 import pyrtklib
+from config.handler import update_config_path
+from utils.geodesy import geodetic_to_ecef
 
 
 def run_ppk_processing(
+    rnx2rtkp_path: str,
     obs_file: str, 
     nav_file: str, 
     base_file: str, 
@@ -19,7 +25,9 @@ def run_ppk_processing(
     nf: int = 2,            # Number of frequencies (2 = L1+L2)
     elmask: float = 15.0,   # Elevation mask in degrees
     ionoopt: int = 1,       # Ionosphere correction (1 = Broadcast)
-    tropopt: int = 1        # Troposphere correction (1 = Saastamoinen)
+    tropopt: int = 1,        # Troposphere correction (1 = Saastamoinen)
+    base_coords: tuple = None #(lat, lon, height) of base station
+
 ) -> str:
     """
     Starts the RTKlib PPK post-processing for UAV flight data.
@@ -58,34 +66,62 @@ def run_ppk_processing(
     else:
         pos_file = obs_path.with_suffix(".pos")
 
-    # --- Configure RTKLIB Options ---
-    opts = pyrtklib.default_options()
-    opts.mode = mode
-    opts.soltype = soltype
-    opts.nf = nf
-    opts.elmask = elmask
-    opts.ionoopt = ionoopt
-    opts.tropopt = tropopt
+    update_config_path("last_pos_file", str(pos_file))
 
-    print(f"[PPK] Processing Rover: {obs_path.name}")
-    print(f"[PPK] Base Station: {base_path.name}")
-    print(f"[PPK] Target Position File: {pos_file}")
+
+    # --- Basis-Befehl mit Kern-Parametern zusammenstellen ---
+
+    cmd = [
+        str(rnx2rtkp_path),
+        "-p", str(mode),            # Positioning mode
+        "-m", str(elmask),          # Elevationsmaske
+        "-f", str(nf),              # Anzahl Frequenzen (L1/L2)
+        "-o", str(pos_file)         # Output .pos Datei
+    ]
+
+    # --- Solution Type mappen (Forward / Backward / Combined) ---
+    if soltype == 1:
+        cmd.append("-b")  # Backward
+    elif soltype == 2:
+        cmd.append("-c")  # Combined (Forward + Backward)
+    # soltype == 0 (Forward) ist Standard und braucht kein extra Flag
+
+    # --- Festpunkt (Base Station) erzwingen, falls übergeben ---
+    if base_coords:
+        lat, lon, h = base_coords
+        cmd.extend(["-l", str(lat), str(lon), str(h)])
+        print(f"[PPK] Festpunkt erzwungen via -l: Lat={lat}, Lon={lon}, H={h}m")
+    else:
+        print("[PPK] Nutze Basis-Koordinaten aus dem RINEX-Header.")
+
+    # Eingabedateien am Ende anhängen (WICHTIG: Rover, Base, Nav)
+    cmd.extend([
+        str(obs_path),
+        str(base_path),
+        str(nav_path)
+    ])
+
+    print(f"[PPK] Executing command: {' '.join(cmd)}")
 
     try:
-        result = pyrtklib.rtkpos(
-            str(obs_path), 
-            str(base_path), 
-            str(nav_path), 
-            opts, 
-            str(pos_file)
-        )
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        
+        # Debug-Ausgaben ausgeben, damit wir sehen, was RTKLIB meldet
+        print(f"[PPK Debug] STDOUT:\n{result.stdout}")
+        print(f"[PPK Debug] STDERR:\n{result.stderr}")
 
-        if pos_file.exists():
+        if pos_file.exists() and pos_file.stat().st_size > 0:
             print(f"[PPK] Success! .pos file generated at: {pos_file}")
             return str(pos_file)
         else:
-            raise RuntimeError(f"[PPK Error] RTKLIB executed, but .pos file was not created. Code: {result}")
+            raise RuntimeError(
+                f"[PPK Error] rnx2rtkp finished, but .pos file is missing or empty.\n"
+                f"STDOUT: {result.stdout}\n"
+                f"STDERR: {result.stderr}"
+            )
 
-    except Exception as e:
-        print(f"[PPK Error] Error during pyrtklib execution: {e}")
-        raise e
+    except subprocess.CalledProcessError as e:
+        print(f"[PPK Error] Subprocess failed with exit code {e.returncode}")
+        print(f"STDOUT: {e.stdout}")
+        print(f"STDERR: {e.stderr}")
+        raise RuntimeError(f"RTKLIB execution failed: {e.stderr}")

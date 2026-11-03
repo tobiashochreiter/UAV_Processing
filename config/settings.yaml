@@ -1,11 +1,17 @@
-# Globale Einstellungen für die UAV-Pipeline
 paths:
-  raw_data_dir: "data/raw"
-  output_dir: "data/output"
-
+  project_root: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing
+  raw_data_dir: data/raw
+  out_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images
+  last_obs_file: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK\DJI_202608261030_020_Doesen-M3multispectral02_PPKOBS.obs
+  last_pos_file: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK\DJI_202608261030_020_Doesen-M3multispectral02_PPKOBS_ppk.pos
+  rtklib_path: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing\bin\rnx2rtkp.exe
 sensors:
-  default_sensor: "DJI_M3M"
-  bands: ["RGB", "Green", "Red", "RedEdge", "NIR"]
-
+  default_sensor: DJI_M3M
+  bands:
+  - RGB
+  - Green
+  - Red
+  - RedEdge
+  - NIR
 processing:
-  odm_server_url: "http://localhost:3000"
+  odm_server_url: http://localhost:3000

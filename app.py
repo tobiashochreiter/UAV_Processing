@@ -8,10 +8,12 @@ from pathlib import Path
 from config.handler import update_config_path
 
 project_root = Path(__file__).resolve().parents[0]
-rtklib_path = project_root / "bin" / "rnx2rtkp.exe"
+rtklib_path = project_root / "bin" / "rtklib" / "rnx2rtkp.exe"
+exiftool_path = project_root / "bin" / "exiftool" / "exiftool.exe"
 
 update_config_path("project_root", str(project_root))   
 update_config_path("rtklib_path", str(rtklib_path))
+update_config_path("exiftool_path", str(exiftool_path))
 
 st.set_page_config(page_title="UAV Processing Pipeline", layout="wide")
 st.title("Automatisierte UAV-Datenprozessierung")

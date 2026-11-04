@@ -2,8 +2,10 @@ paths:
   project_root: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing
   raw_data_dir: data/raw
   out_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images
+  RTK_folder: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK
   last_obs_file: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK\DJI_202608261030_020_Doesen-M3multispectral02_PPKOBS.obs
   last_pos_file: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK\DJI_202608261030_020_Doesen-M3multispectral02_PPKOBS_ppk.pos
+  exiftool_path: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing\bin\exiftool\exiftool.exe
   rtklib_path: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing\bin\rnx2rtkp.exe
 sensors:
   default_sensor: DJI_M3M

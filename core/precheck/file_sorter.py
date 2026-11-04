@@ -373,6 +373,7 @@ def execute_m3m_copy(plan: list, out_dir_str: str) -> dict:
         if obs_files:
             # Die erste gefundene .obs-Datei direkt als Default für PPK speichern
             update_config_path("last_obs_file", str(obs_files[0]))
+            update_config_path("RTK_folder", str(obs_files[0].parent))
 
     return {
         "status": "SUCCESS" if errors == 0 else "WARNING",

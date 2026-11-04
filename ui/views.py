@@ -16,7 +16,7 @@ from ui.components import open_folder_dialog, open_file_dialog
 
 from core.precheck.main import run_full_precheck  
 from core.precheck.file_sorter import execute_m3m_copy
-from core.ppk.main import run_ppk_processing
+from core.ppk.main import run_ppk_processing, interpolate_ppk_to_mrk
 from config.handler import load_config
 
 
@@ -128,8 +128,9 @@ def render_ppk_tab():
     cfg = load_config()
     #default_out_dir = cfg.get("paths", {}).get("out_dir", "")
     default_obs_file = cfg.get("paths", {}).get("last_obs_file", "")
-    default_nav_dir = Path(default_obs_file).parent
+    default_rtk_folder= cfg.get("paths", {}).get("RTK_folder", "")
     rnx2rtkp_path = cfg.get("paths", {}).get("rtklib_path", "")
+
 
     if "ppk_obs" not in st.session_state:
         st.session_state["ppk_obs"] = str(default_obs_file)
@@ -138,7 +139,7 @@ def render_ppk_tab():
     if "ppk_base" not in st.session_state:
         st.session_state["ppk_base"] = ""
     if "ppk_out" not in st.session_state:
-        st.session_state["ppk_out"] = str(default_nav_dir)
+        st.session_state["ppk_out"] = str(default_rtk_folder)
 
     # --- Input Fields with Explorer Buttons ---
     col1, col2 = st.columns(2)
@@ -191,12 +192,11 @@ def render_ppk_tab():
             soltype_label = st.selectbox("Solution Type", list(soltype_options.keys()), index=2)
             soltype = soltype_options[soltype_label]
             
-            nf = st.selectbox("Frequencies (NF)", [1, 2], index=1)
         
         with col_opt2:
             elmask = st.number_input("Elevation Mask (Degrees)", value=15.0, min_value=0.0, max_value=45.0)
-            ionoopt = st.selectbox("Ionosphere Correction", [0, 1, 2], index=1, format_func=lambda x: ["OFF", "Broadcast", "SBAS"][x])
-            tropopt = st.selectbox("Troposphere Correction", [0, 1, 2], index=1, format_func=lambda x: ["OFF", "Saastamoinen", "GPT"][x])
+            nf = st.selectbox("Frequencies (NF)", [1, 2], index=1)
+
 
         with col_opt3:
             '''X 13.27696987
@@ -226,8 +226,6 @@ def render_ppk_tab():
                         soltype=soltype,
                         nf=nf,
                         elmask=elmask,
-                        ionoopt=ionoopt,
-                        tropopt=tropopt,
                         base_coords=base_coords
                     )
                     st.success(f"PPK successfully completed! Result file:\n`{pos_result}`")
@@ -235,3 +233,48 @@ def render_ppk_tab():
                     st.error(f"Error during processing: {ex}")
         else:
             st.warning("Please provide paths for Rover OBS, Navigation, and Base OBS files.")
+
+
+    defaul_pos_file = load_config().get("paths", {}).get("last_pos_file", "")
+    if "pos_file" not in st.session_state:
+        st.session_state["pos_file"] = str(defaul_pos_file)
+    if "mrk_file" not in st.session_state:
+        st.session_state["mrk_file"] = ""
+
+
+    with st.expander("⚙️ Change POS and MRK files"):
+        col_opt1, col_opt2 = st.columns(2)
+        
+        with col_opt1:
+            if st.button("📁 Browse POS File", key="btn_pos"):
+                file_path = open_file_dialog()
+                if file_path:
+                    st.session_state["pos_file"] = file_path
+                    st.rerun()
+            pos_input = st.text_input("POS File", key="pos_file")
+
+
+            interp_options = {"Linear": 'linear', "cubic": 'cubic', "Nearest": 'nearest'}
+            interp_label = st.selectbox("Interpolation Mode", list(interp_options.keys()), index=0)
+            interp_mode = interp_options[interp_label]
+
+        with col_opt2:
+
+            if st.button("📁 Browse MRK File", key="btn_mrk"):
+                file_path = open_file_dialog()
+                if file_path:
+                    st.session_state["mrk_file"] = file_path
+                    st.rerun()
+            mrk_input = st.text_input("MRK File", key="mrk_file")
+   
+    # --- Execution Button ---
+    if st.button("Start MRK interpolation", type="primary"):
+        if pos_input and mrk_input:
+            with st.spinner("Interpolating MRK file..."):
+                try:
+                    res =interpolate_ppk_to_mrk(pos_file_path=pos_input,mrk_file_path=mrk_input, interp_mode=interp_mode)
+                    st.success(f"Interpolation successfully completed! Saved to: {res}")
+                except Exception as ex:
+                    st.error(f"Error during processing: {ex}")
+        else:
+            st.warning("Please provide paths for POS and MRK files.")

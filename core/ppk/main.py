@@ -13,7 +13,7 @@ from pathlib import Path
 import subprocess
 from scipy.interpolate import interp1d
 from config.handler import update_config_path
-from utils.geodesy import geodetic_to_ecef
+from utils.geodesy import geodetic_to_ecef, geodetic_distance
 from core.ppk.file_reader import read_mrk_file, read_pos_file
 
 
@@ -27,7 +27,8 @@ def run_ppk_processing(
     soltype: int = 0,       # 0: Forward, 1: Backward, 2: Combined
     nf: int = 2,            # Number of frequencies (2 = L1+L2)
     elmask: float = 15.0,   # Elevation mask in degrees
-    base_coords: tuple = None #(lat, lon, height) of base station
+    base_coords: tuple = None, #(lat, lon, height) of base station
+    base_height_offset: float = 0.0 #offset to add to base height if needed (e.g., antenna height)
 
 ) -> str:
     """
@@ -42,8 +43,8 @@ def run_ppk_processing(
         soltype (int): Solution type (default: 0 - Forward)
         nf (int): Number of frequencies (default: 2)
         elmask (float): Elevation mask in degrees (default: 15.0)
-        ionoopt (int): Ionospheric correction model (default: 1)
-        tropopt (int): Tropospheric correction model (default: 1)
+        base_coords (tuple): Optional fixed base station coordinates (lat, lon, height)
+        base_height_offset (float): Optional height offset for the base station in meters (default: 0.0)
 
     Returns:
         str: Absolute path to the created .pos result file
@@ -90,7 +91,7 @@ def run_ppk_processing(
     # --- Festpunkt (Base Station) erzwingen, falls übergeben ---
     if base_coords:
         lat, lon, h = base_coords
-        cmd.extend(["-l", str(lat), str(lon), str(h)])
+        cmd.extend(["-l", str(lat), str(lon), str(h+base_height_offset)])
         print(f"[PPK] Festpunkt erzwungen via -l: Lat={lat}, Lon={lon}, H={h}m")
     else:
         print("[PPK] Nutze Basis-Koordinaten aus dem RINEX-Header.")
@@ -148,8 +149,22 @@ def interpolate_ppk_to_mrk(pos_file_path: str, mrk_file_path: str, interp_mode: 
     df_interp['interp_lon'] = f_lon(df_interp['gps_sec'])
     df_interp['interp_height'] = f_height(df_interp['gps_sec'])
 
+    df_interp['corr (m)'] = df_interp.apply(
+        lambda row: geodetic_distance(
+            row["lat"],
+            row["lon"],
+            row["interp_lat"],
+            row["interp_lon"],
+            row["ellh"],
+            row["interp_height"],
+        ),
+        axis=1,
+    )
+    mean_corr = df_interp['corr (m)'].mean()
+    std_corr = df_interp['corr (m)'].std()
+
     #save the interpolated dataframe to a new CSV file
-    interp_file_path = Path(pos_file_path).with_suffix('.interp.csv')
+    interp_file_path = Path(pos_file_path).with_suffix('_interp.csv')
     df_interp.to_csv(interp_file_path, index=False)
 
-    return interp_file_path
+    return interp_file_path, mean_corr, std_corr

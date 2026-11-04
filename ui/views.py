@@ -206,6 +206,7 @@ def render_ppk_tab():
             base_lat = st.number_input("Base Station Latitude (decimal degrees)", value=46.98610233, format="%.8f")
             base_lon = st.number_input("Base Station Longitude (decimal degrees)", value=13.27696987, format="%.8f")
             base_height = st.number_input("Base Station Height (meters)", value=2390.023, format="%.3f")
+            base_height_offset = st.number_input("Base Station Height Offset (meters)", value=2.0, format="%.3f")
 
             base_coords = (base_lat, base_lon, base_height)
 
@@ -226,7 +227,8 @@ def render_ppk_tab():
                         soltype=soltype,
                         nf=nf,
                         elmask=elmask,
-                        base_coords=base_coords
+                        base_coords=base_coords,
+                        base_height_offset=base_height_offset
                     )
                     st.success(f"PPK successfully completed! Result file:\n`{pos_result}`")
                 except Exception as ex:
@@ -273,7 +275,7 @@ def render_ppk_tab():
             with st.spinner("Interpolating MRK file..."):
                 try:
                     res =interpolate_ppk_to_mrk(pos_file_path=pos_input,mrk_file_path=mrk_input, interp_mode=interp_mode)
-                    st.success(f"Interpolation successfully completed! Saved to: {res}")
+                    st.success(f"Interpolation successfully completed! Saved to: {res[0]} \n Mean Correction: {res[1]:.6f}, Std Dev: {res[2]:.6f}")
                 except Exception as ex:
                     st.error(f"Error during processing: {ex}")
         else:

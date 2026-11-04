@@ -6,7 +6,7 @@ paths:
   last_obs_file: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK\DJI_202608261030_020_Doesen-M3multispectral02_PPKOBS.obs
   last_pos_file: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK\DJI_202608261030_020_Doesen-M3multispectral02_PPKOBS_ppk.pos
   exiftool_path: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing\bin\exiftool\exiftool.exe
-  rtklib_path: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing\bin\rnx2rtkp.exe
+  rtklib_path: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing\bin\rtklib\rnx2rtkp.exe
 sensors:
   default_sensor: DJI_M3M
   bands:

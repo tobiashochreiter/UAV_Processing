@@ -13,7 +13,7 @@ from pathlib import Path
 import subprocess
 from scipy.interpolate import interp1d
 from config.handler import update_config_path
-from utils.geodesy import geodetic_to_ecef, geodetic_distance
+from utils.geodesy import geodetic_distance, add_offset_to_geodetic
 from core.ppk.file_reader import read_mrk_file, read_pos_file
 
 
@@ -95,7 +95,7 @@ def run_ppk_processing(
         print(f"[PPK] Festpunkt erzwungen via -l: Lat={lat}, Lon={lon}, H={h}m")
     else:
         print("[PPK] Nutze Basis-Koordinaten aus dem RINEX-Header.")
-
+    
     # Eingabedateien am Ende anhängen (WICHTIG: Rover, Base, Nav)
     cmd.extend([
         str(obs_path),
@@ -144,27 +144,44 @@ def interpolate_ppk_to_mrk(pos_file_path: str, mrk_file_path: str, interp_mode: 
     f_lon = interp1d(pos_df['GPST_sec'],pos_df['longitude(deg)'], kind=interp_mode,fill_value="extrapolate")
     f_height = interp1d(pos_df['GPST_sec'],pos_df['height(m)'], kind=interp_mode,fill_value="extrapolate")
 
-    df_interp = read_mrk_file(mrk_file_path)
-    df_interp['interp_lat'] = f_lat(df_interp['gps_sec'])
-    df_interp['interp_lon'] = f_lon(df_interp['gps_sec'])
-    df_interp['interp_height'] = f_height(df_interp['gps_sec'])
+    df_mrk = read_mrk_file(mrk_file_path)
+    df_mrk['lat_interp'] = f_lat(df_mrk['gps_sec'])
+    df_mrk['lon_interp'] = f_lon(df_mrk['gps_sec'])
+    df_mrk['height_interp'] = f_height(df_mrk['gps_sec'])
 
-    df_interp['corr (m)'] = df_interp.apply(
+    df_ppk = df_mrk.copy()
+    df_ppk[["lat_ppk", "lon_ppk", "height_ppk"]] = df_ppk.apply(
+        lambda row: add_offset_to_geodetic(
+            row["lat_interp"],
+            row["lon_interp"],
+            row["height_interp"],
+            offset_north_m=row.get("offset_n", 0) / 1000.0,  # from mm to m!
+            offset_east_m=row.get("offset_e", 0) / 1000.0,
+            offset_down_m=row.get("offset_v", 0) / 1000.0,
+        ),
+        axis=1,
+        result_type="expand",  # <--- Das ist der wichtigste Trick!
+    )
+    #Removal of interp columns
+    df_ppk = df_ppk.drop(columns=['lat_interp', 'lon_interp', 'height_interp'])
+
+    #Calculate the distance between the original and PPK coordinates
+    df_ppk['corr (m)'] = df_ppk.apply(
         lambda row: geodetic_distance(
             row["lat"],
             row["lon"],
-            row["interp_lat"],
-            row["interp_lon"],
+            row["lat_ppk"],
+            row["lon_ppk"],
             row["ellh"],
-            row["interp_height"],
+            row["height_ppk"],
         ),
         axis=1,
     )
-    mean_corr = df_interp['corr (m)'].mean()
-    std_corr = df_interp['corr (m)'].std()
+    mean_corr = df_ppk['corr (m)'].mean()
+    std_corr = df_ppk['corr (m)'].std()
 
     #save the interpolated dataframe to a new CSV file
-    interp_file_path = Path(pos_file_path).with_suffix('_interp.csv')
-    df_interp.to_csv(interp_file_path, index=False)
+    interp_file_path = Path(pos_file_path).with_suffix('.csv')
+    df_ppk.to_csv(interp_file_path, index=False)
 
     return interp_file_path, mean_corr, std_corr

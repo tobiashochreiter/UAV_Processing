@@ -1,8 +1,7 @@
-# Automatisierte UAV-Datenprozessierung
+# Automatisation of UAV Data processing
 
-Dieses Projekt ist im Rahmen der Masterarbeit zur automatisierten Verarbeitung multispektraler UAV-Daten (DJI Mavic 3 Multispectral) entstanden.
+This project is part of a Master's Thesis concerning the processing of mutispektral UAV-Data (DJI Mavic 3 Multispectral).
 
 ## Start der Anwendung
-```bash
-pip install -r requirements.txt
-streamlit run app.py
+
+Execute the start.bat file or the UAV Processing link file

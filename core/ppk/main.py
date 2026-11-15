@@ -28,7 +28,9 @@ def run_ppk_processing(
     nf: int = 2,            # Number of frequencies (2 = L1+L2)
     elmask: float = 15.0,   # Elevation mask in degrees
     base_coords: tuple = None, #(lat, lon, height) of base station
-    base_height_offset: float = 0.0 #offset to add to base height if needed (e.g., antenna height)
+    staff_height_offset: float = 0.0, #offset of base station staff
+    antenna_height_offset: float = 0.134 # offset of antenna of GNSS reciever
+
 
 ) -> str:
     """
@@ -91,7 +93,7 @@ def run_ppk_processing(
     # --- Festpunkt (Base Station) erzwingen, falls übergeben ---
     if base_coords:
         lat, lon, h = base_coords
-        cmd.extend(["-l", str(lat), str(lon), str(h+base_height_offset)])
+        cmd.extend(["-l", str(lat), str(lon), str(h+staff_height_offset+antenna_height_offset)])
         print(f"[PPK] Festpunkt erzwungen via -l: Lat={lat}, Lon={lon}, H={h}m")
     else:
         print("[PPK] Nutze Basis-Koordinaten aus dem RINEX-Header.")

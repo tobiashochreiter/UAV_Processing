@@ -344,9 +344,9 @@ def execute_m3m_copy(plan: list, out_dir_str: str) -> dict:
     logdir = out / "_sort_logs"
     logdir.mkdir(parents=True, exist_ok=True)
 
+
     log_rows, errors = [], 0
-   
-    
+       
     for k, r in enumerate(plan, 1):
         src, dst, size = r["src"], r["dst"], r["size"]
         try:
@@ -367,13 +367,35 @@ def execute_m3m_copy(plan: list, out_dir_str: str) -> dict:
     # --- AUTOMATISCHES SPEICHERN IN DIE CONFIG.YAML ---
     if errors == 0:
         update_config_path("out_dir", str(out))
+
+        # Ordnerstruktur dynamisch aufbauen und in settings.yaml unter 'missions' speichern
+        missions_dict = {}
         
-        # Nach einer kopierten .obs-Datei (Rover-Beobachtung) im Plan suchen
-        obs_files = [r["dst"] for r in plan if r["dst"].suffix.lower() == ".obs"]
-        if obs_files:
-            # Die erste gefundene .obs-Datei direkt als Default für PPK speichern
-            update_config_path("last_obs_file", str(obs_files[0]))
-            update_config_path("RTK_folder", str(obs_files[0].parent))
+        for r in plan:
+            mission = r["mission"]
+            flight = r["flight"]
+            role = r["role"]
+            dst_path = r["dst"]
+            
+            if mission not in missions_dict:
+                missions_dict[mission] = {"flights": {}}
+                
+            if flight not in missions_dict[mission]["flights"]:
+                missions_dict[mission]["flights"][flight] = {}
+                
+            # Jeweilige Verzeichnisse (RGB, MS, RTK) erfassen
+            if role in ["RGB", "MS", "RTK"]:
+                missions_dict[mission]["flights"][flight][f"{role.lower()}_dir"] = str(dst_path.parent)
+            elif role == "PANEL":
+                if "panels" not in missions_dict[mission]:
+                    missions_dict[mission]["panels"] = []
+                panel_path = str(dst_path.parent)
+                if panel_path not in missions_dict[mission]["panels"]:
+                    missions_dict[mission]["panels"].append(panel_path)
+
+        update_config_path("missions", missions_dict)            
+
+        
 
     return {
         "status": "SUCCESS" if errors == 0 else "WARNING",

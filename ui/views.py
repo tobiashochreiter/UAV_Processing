@@ -17,7 +17,9 @@ from ui.components import open_folder_dialog, open_file_dialog
 from core.precheck.main import run_full_precheck  
 from core.precheck.file_sorter import execute_m3m_copy
 from core.ppk.main import run_ppk_processing, interpolate_ppk_to_mrk
+from core.ppk.geotagging import update_geotags
 from config.handler import load_config
+from utils.file_handler import find_file
 
 
 
@@ -124,12 +126,61 @@ def render_ppk_tab():
     st.header("2. Pipeline Processing & PPK")
     st.write("Perform precise GNSS post-processing (PPK) for your UAV flight data using RTKLIB.")
 
-    # --- Session State Initialization for PPK ---
     cfg = load_config()
+    missions = cfg.get("paths", {}).get("missions", {})
+
+    if not missions:
+        st.warning(
+            "Keine Missionen in der Konfiguration gefunden. Bitte zuerst den File"
+            " Sorter ausführen!"
+        )
+    else:
+        col_set_mission = st.columns(1)
+        with col_set_mission[0]:
+            # 1. Mission auswählen
+            mission_names = list(missions.keys())
+            selected_mission = st.selectbox(
+                label="Selet a Mission:",
+                options=mission_names,
+                key="mission_selectbox",
+            )
+
+            if selected_mission:
+                # 2. Flüge der gewählten Mission auslesen
+                mission_data = missions[selected_mission]
+                flights_dict = mission_data.get("flights", {})
+
+                if not flights_dict:
+                    st.error(f"No flights for mission '{selected_mission}' found.")
+                else:
+                    flight_names = list(flights_dict.keys())
+
+                    # Flug-Auswahl (selectbox)
+                    selected_flight = st.selectbox(
+                        label="Select a flight",
+                        options=flight_names,
+                        key="flight_selectbox",
+                    )
+
+                    if selected_flight:
+                        # Die spezifischen Pfade für diesen konkreten Flug holen
+                        flight_paths = flights_dict[selected_flight]
+
+                        rgb_dir = flight_paths.get("rgb_dir", "")
+                        ms_dir = flight_paths.get("ms_dir", "")
+                        rtk_dir = flight_paths.get("rtk_dir", "")
+
+
+    # --- Session State Initialization for PPK ---
+
     #default_out_dir = cfg.get("paths", {}).get("out_dir", "")
-    default_obs_file = cfg.get("paths", {}).get("last_obs_file", "")
-    default_rtk_folder= cfg.get("paths", {}).get("RTK_folder", "")
+    
+    default_rtk_folder= rtk_dir
+    default_obs_file = find_file(rtk_dir,'.obs')[0]
+    defaul_pos_file = find_file(rtk_dir,'.pos')[0]
+
     rnx2rtkp_path = cfg.get("paths", {}).get("rtklib_path", "")
+    
 
 
     if "ppk_obs" not in st.session_state:
@@ -206,14 +257,14 @@ def render_ppk_tab():
             base_lat = st.number_input("Base Station Latitude (decimal degrees)", value=46.98610233, format="%.8f")
             base_lon = st.number_input("Base Station Longitude (decimal degrees)", value=13.27696987, format="%.8f")
             base_height = st.number_input("Base Station Height (meters)", value=2390.023, format="%.3f")
-            base_height_offset = st.number_input("Base Station Height Offset (meters)", value=2.0, format="%.3f")
+            staff_height_offset = st.number_input("Base Station Staff Height Offset (meters)", value=2.0, format="%.3f")
 
             base_coords = (base_lat, base_lon, base_height)
 
     st.markdown("---")
 
     # --- Execution Button ---
-    if st.button("🚀 Start PPK Post-Processing", type="primary"):
+    if st.button("Start PPK Post-Processing", type="primary"):
         if obs_input and nav_input and base_input:
             with st.spinner("Calculating precise camera coordinates via RTKLIB PPK..."):
                 try:
@@ -228,7 +279,7 @@ def render_ppk_tab():
                         nf=nf,
                         elmask=elmask,
                         base_coords=base_coords,
-                        base_height_offset=base_height_offset
+                        staff_height_offset=staff_height_offset
                     )
                     st.success(f"PPK successfully completed! Result file:\n`{pos_result}`")
                 except Exception as ex:
@@ -237,7 +288,7 @@ def render_ppk_tab():
             st.warning("Please provide paths for Rover OBS, Navigation, and Base OBS files.")
 
 
-    defaul_pos_file = load_config().get("paths", {}).get("last_pos_file", "")
+
     if "pos_file" not in st.session_state:
         st.session_state["pos_file"] = str(defaul_pos_file)
     if "mrk_file" not in st.session_state:

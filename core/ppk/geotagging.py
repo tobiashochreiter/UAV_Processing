@@ -17,17 +17,19 @@ def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir = None, ):
   
   # caps sensitive valid extention 
   valid_extensions = {".jpg", ".jpeg", ".tif", ".tiff", ".JPG", ".TIF", ".TIFF"}
-  gps_tags =["XMP:GPSLatitude","XMP:GPSLongitude","XMP:GPSAltitude"]
+  gps_tags_xmp = ["XMP:GPSLatitude","XMP:GPSLongitude","XMP:GPSAltitude"]
+  gps_tags_exif = ["EXIF:GPSLatitude","EXIF:GPSLongitude","EXIF:GPSAltitude"]
 
   rgb_image_paths = sorted(
   [str(path) for path in rgb_directory.iterdir() if path.suffix in valid_extensions]
   )
   data_dict = {"RGB": rgb_image_paths}
   channels = ["RGB"]
+  ms_paths_dict = {}
 
   if ms_dir:
     ms_directory = Path(ms_dir)
-    ms_paths_dict = {}
+    
     ms_image_paths = sorted(
         [str(path) for path in ms_directory.iterdir() if path.suffix in valid_extensions]
     )
@@ -35,8 +37,8 @@ def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir = None, ):
       path_no_ending = path.rsplit(".", 1)[0]
       if "_" in path_no_ending:
         channel = path_no_ending.split("_")[-1].upper()
-      if channel not in ms_paths_dict:
-        ms_paths_dict[channel]=[]
+        if channel not in ms_paths_dict:
+          ms_paths_dict[channel]=[]
         ms_paths_dict[channel].append(path)
 
     for channel, paths in ms_paths_dict.items():
@@ -50,7 +52,7 @@ def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir = None, ):
     print(f"No RGB Images found in {rgb_dir}.")
     return pd.DataFrame()
 
-# Start ExifTool once
+  # Start ExifTool once
   kwargs = {"executable": exiftool_path} if exiftool_path else {}
 
   with exiftool.ExifToolHelper(**kwargs) as et:
@@ -74,16 +76,19 @@ def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir = None, ):
       if pd.notna(rgb_path):
         meta_rgb = et.get_metadata(rgb_path)[0]
         rgb_orig_coords = (
-            meta_rgb.get(gps_tags[0]),
-            meta_rgb.get(gps_tags[1]),
-            meta_rgb.get(gps_tags[2]),
+            meta_rgb.get(gps_tags_xmp[0]),
+            meta_rgb.get(gps_tags_xmp[1]),
+            meta_rgb.get(gps_tags_xmp[2]),
         )
 
         # Write new tags
         new_tags_rgb = {
-            gps_tags[0]: ppk_rgb[0],
-            gps_tags[1]: ppk_rgb[1],
-            gps_tags[2]: ppk_rgb[2],
+            gps_tags_xmp[0]: ppk_rgb[0],
+            gps_tags_xmp[1]: ppk_rgb[1],
+            gps_tags_xmp[2]: ppk_rgb[2],
+            gps_tags_exif[0]: ppk_rgb[0],
+            gps_tags_exif[1]: ppk_rgb[1],
+            gps_tags_exif[2]: ppk_rgb[2]
         }
         et.set_tags(rgb_path, tags=new_tags_rgb, params=["-overwrite_original"])
 
@@ -97,9 +102,9 @@ def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir = None, ):
           if pd.notna(ms_path):
             meta_ms = et.get_metadata(ms_path)[0]
             ms_orig_coords = (
-                meta_ms.get(gps_tags[0]),
-                meta_ms.get(gps_tags[1]),
-                meta_ms.get(gps_tags[2]),
+                meta_ms.get(gps_tags_xmp[0]),
+                meta_ms.get(gps_tags_xmp[1]),
+                meta_ms.get(gps_tags_xmp[2]),
             )
 
             if all(v is not None for v in ms_orig_coords):
@@ -109,9 +114,12 @@ def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir = None, ):
               )
               
               new_tags_ms = {
-                  gps_tags[0]: gps_corr_ms[0],
-                  gps_tags[1]: gps_corr_ms[1],
-                  gps_tags[2]: gps_corr_ms[2],
+                  gps_tags_xmp[0]: gps_corr_ms[0],
+                  gps_tags_xmp[1]: gps_corr_ms[1],
+                  gps_tags_xmp[2]: gps_corr_ms[2],
+                  gps_tags_exif[0]: gps_corr_ms[0],
+                  gps_tags_exif[1]: gps_corr_ms[1],
+                  gps_tags_exif[2]: gps_corr_ms[2],
               }
               et.set_tags(ms_path, tags=new_tags_ms, params=["-overwrite_original"])
 

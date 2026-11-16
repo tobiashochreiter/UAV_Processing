@@ -128,11 +128,14 @@ def render_ppk_tab():
 
     cfg = load_config()
     missions = cfg.get("paths", {}).get("missions", {})
+    rtk_dir = ""
+    rgb_dir = ""
+    ms_dir = ""
+    ppk_path = ""
 
     if not missions:
         st.warning(
-            "Keine Missionen in der Konfiguration gefunden. Bitte zuerst den File"
-            " Sorter ausführen!"
+            "No missions found, execute file sorter first!"
         )
     else:
         col_set_mission = st.columns(1)
@@ -175,9 +178,10 @@ def render_ppk_tab():
 
     #default_out_dir = cfg.get("paths", {}).get("out_dir", "")
     
+    
     default_rtk_folder= rtk_dir
     default_obs_file = find_file(rtk_dir,'.obs')[0]
-    defaul_pos_file = find_file(rtk_dir,'.pos')[0]
+
 
     rnx2rtkp_path = cfg.get("paths", {}).get("rtklib_path", "")
     
@@ -288,6 +292,7 @@ def render_ppk_tab():
             st.warning("Please provide paths for Rover OBS, Navigation, and Base OBS files.")
 
 
+    defaul_pos_file = find_file(rtk_dir,'.pos')[0]
 
     if "pos_file" not in st.session_state:
         st.session_state["pos_file"] = str(defaul_pos_file)
@@ -326,8 +331,67 @@ def render_ppk_tab():
             with st.spinner("Interpolating MRK file..."):
                 try:
                     res =interpolate_ppk_to_mrk(pos_file_path=pos_input,mrk_file_path=mrk_input, interp_mode=interp_mode)
+                    ppk_path = res[0]
                     st.success(f"Interpolation successfully completed! Saved to: {res[0]} \n Mean Correction: {res[1]:.6f}, Std Dev: {res[2]:.6f}")
                 except Exception as ex:
                     st.error(f"Error during processing: {ex}")
         else:
             st.warning("Please provide paths for POS and MRK files.")
+
+
+    if "rgb_dir" not in st.session_state:
+        st.session_state["rgb_dir"] = str(rgb_dir)
+    if "ms_dir" not in st.session_state:
+        st.session_state["ms_dir"] = str(ms_dir)
+    if "ppk_res" not in st.session_state:
+        st.session_state["ppk_res"] = str(ppk_path)
+
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        if st.button("📁 Browse RGB folder", key="btn_rgb"):
+            file_path = open_folder_dialog()
+            if file_path:
+                st.session_state["rgb_dir"] = file_path
+                st.rerun()
+        rgb_input = st.text_input("RGB directory", key="rgb_dir")
+
+    with col2:
+        if st.button("📁 Browse MS folder", key="btn_ms"):
+            file_path = open_folder_dialog()
+            if file_path:
+                st.session_state["ms_dir"] = file_path
+                st.rerun()
+        ms_input = st.text_input("RGB directory", key="ms_dir")
+
+    with col3:
+        if st.button("📁 Browse PPK result file", key="btn_ppk"):
+            file_path = open_file_dialog()
+            if file_path:
+                st.session_state["ppk_file"] = file_path
+                st.rerun()
+        ppk_file_input = st.text_input("PPK result file", key="ppk_file")
+
+        # --- Execution Button ---
+    if st.button("Geotag Images", type="primary"):
+        if rgb_input and ppk_file_input:
+            with st.spinner("Geotagging images with PPK results..."):
+                try:
+                    update_geotags(rgb_input,ppk_file_input,ms_input)
+                    st.success("Sucessfully geotagged images")
+                except Exception as ex:
+                    st.error(f"Error during processing: {ex}")
+        else:
+            st.warning("Please provide paths for RGB images and PPK result file.")
+
+
+def render_radiometry_tab():
+    st.header("3. Calibrate radiometry")
+    st.write()
+
+def render_sfm_tab():
+    st.header("4. Structure from Motion (SfM) & Orthomosaic")
+    st.write("Put together images to 3D models and orthomosaics with OpenDroneMap (ODM).")
+
+def render_results_tab():
+    st.header("5. Results")
+    st.write("Display of NDVI, Orthomosaics and GCP-RMSE.")

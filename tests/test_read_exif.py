@@ -1,13 +1,21 @@
 
 import exiftool
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent.parent))
 from config.handler import load_config
+
+
+
+
 
 
 cfg = load_config()
 exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
 
 test_metadata = list()
-source_path = "C:/Users/tobia/Desktop/Uni/Masterarbeit/Tobias_Hochreiter_starter_pack/Tobias_Hochreiter_starter_pack/Doesen_raw_images/DJI_202608261030_020_Doesen-M3multispectral02"
+source_path = "C:/Users/tobia/Desktop/Uni/Masterarbeit/Testflug/Doesen_raw_images/DJI_202608261030_020_Doesen-M3multispectral02"
 images_names = [
     "DJI_20260826103451_0002_D.JPG","DJI_20260826103451_0002_MS_G.TIF","DJI_20260826103451_0002_MS_R.TIF",
      "DJI_20260826103451_0002_MS_RE.TIF","DJI_20260826103451_0002_MS_NIR.TIF"]
@@ -17,7 +25,7 @@ for image_name in images_names:
     test_metadata.append(metadata[0])
 
 
-
+"""
 fields_to_print = {
     "Dateiname": ["File:FileName", ""],
     "Aufnahmezeit (UTC)": ["XMP:UTCAtExposure", ""],
@@ -65,3 +73,6 @@ for description, info_list in fields_to_print.items():
     row_str += f" | {val_str:<18}"
 
   print(row_str)
+  """
+
+print(test_metadata)

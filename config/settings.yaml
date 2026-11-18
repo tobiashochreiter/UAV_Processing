@@ -13,16 +13,25 @@ paths:
           rtk_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK
           rgb_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RGB
           ms_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS
-        DJI_202608261056_021: {}
-      panels:
-      - C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021
+          panels:
+          - C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021
 sensors:
   default_sensor: DJI_M3M
   bands:
-  - RGB
-  - Green
-  - Red
-  - RedEdge
-  - NIR
+  - name: RGB
+    central_wavelength: null
+    fwhm: null
+  - name: Green
+    central_wavelength: 560
+    fwhm: 16
+  - name: NIR
+    central_wavelength: 860
+    fwhm: 26
+  - name: Red
+    central_wavelength: 650
+    fwhm: 16
+  - name: RedEdge
+    central_wavelength: 730
+    fwhm: 16
 processing:
   odm_server_url: http://localhost:3000

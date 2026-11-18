@@ -3,6 +3,7 @@ from pathlib import Path
 import pandas as pd
 import exiftool
 from config.handler import load_config
+from utils.file_handler import channel_from_file
 
 
 def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir = None, ):
@@ -34,9 +35,7 @@ def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir = None, ):
         [str(path) for path in ms_directory.iterdir() if path.suffix in valid_extensions]
     )
     for path in ms_image_paths:
-      path_no_ending = path.rsplit(".", 1)[0]
-      if "_" in path_no_ending:
-        channel = path_no_ending.split("_")[-1].upper()
+        channel = channel_from_file(path)
         if channel not in ms_paths_dict:
           ms_paths_dict[channel]=[]
         ms_paths_dict[channel].append(path)

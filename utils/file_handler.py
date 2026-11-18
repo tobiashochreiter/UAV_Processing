@@ -18,6 +18,12 @@ def find_file(dir_path:str, datatype:str)-> list[str]:
 
     return found_files
 
+def channel_from_file(path:str):
+    path_no_ending = path.rsplit(".", 1)[0]
+    if "_" in path_no_ending:
+        channel = path_no_ending.split("_")[-1].upper()
+    return channel
+
 
 
 def ensure_dir(dir_path: str):

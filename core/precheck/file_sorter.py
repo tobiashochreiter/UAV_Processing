@@ -14,7 +14,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from config.handler import update_config_path
+from config.handler import update_config_path, update_config_sensor, load_config
+from config.config_init import set_config_params
 
 
 FOLDER_RE = re.compile(r"^DJI_(\d{12})_(\d{3})(?:_(.+))?$")
@@ -258,14 +259,15 @@ def analyze_m3m_folder(
                     continue
                 plan.append({"src": src, "dst": mdir / c.name / sub / src.name, "size": size,
                              "mission": name, "flight": c.name, "role": sub})
-        for p, label, _ in assign.get(name, []):
-            for src, size in p.files:
-                sub, reason = classify(src.name, panel=True, panel_include_rgb=panel_include_rgb, copy_f_jpg=copy_f_jpg, copy_previous_pos=copy_previous_pos)
-                if sub is None:
-                    skip(reason, src)
-                    continue
-                plan.append({"src": src, "dst": mdir / "PANEL" / f"{label}_{p.name}" / src.name,
-                             "size": size, "mission": name, "flight": p.name, "role": "PANEL"})
+        for p, label, rel in assign.get(name, []):
+            for side, c, minutes, fb in rel:
+                for src, size in p.files:
+                    sub, reason = classify(src.name, panel=True, panel_include_rgb=panel_include_rgb, copy_f_jpg=copy_f_jpg, copy_previous_pos=copy_previous_pos)
+                    if sub is None:
+                        continue
+                    plan.append({"src": src, "dst": mdir / "PANEL" / f"{label}_{p.name}" / src.name,
+                                "size": size, "mission": name, "flight": c.name, "role": "PANEL",
+                                "panel_name": p.name})
     for p, _ in unassigned:
         for src, _ in p.files:
             skip("panel folder not matched to any flight", src)
@@ -335,7 +337,7 @@ def analyze_m3m_folder(
     }
 
 
-def execute_m3m_copy(plan: list, out_dir_str: str) -> dict:
+def execute_m3m_copy(plan: list, out_dir_str: str, expected_bands = {"RGB", "Green", "Red", "RedEdge", "NIR"}) -> dict:
     """
     SCHRITT 2: Echter Kopiervorgang.
     Nimmt den Plan aus Schritt 1 und kopiert die Dateien sicher ab.
@@ -367,34 +369,8 @@ def execute_m3m_copy(plan: list, out_dir_str: str) -> dict:
     # --- AUTOMATISCHES SPEICHERN IN DIE CONFIG.YAML ---
     if errors == 0:
         update_config_path("out_dir", str(out))
-
-        # Ordnerstruktur dynamisch aufbauen und in settings.yaml unter 'missions' speichern
-        missions_dict = {}
         
-        for r in plan:
-            mission = r["mission"]
-            flight = r["flight"]
-            role = r["role"]
-            dst_path = r["dst"]
-            
-            if mission not in missions_dict:
-                missions_dict[mission] = {"flights": {}}
-                
-            if flight not in missions_dict[mission]["flights"]:
-                missions_dict[mission]["flights"][flight] = {}
-                
-            # Jeweilige Verzeichnisse (RGB, MS, RTK) erfassen
-            if role in ["RGB", "MS", "RTK"]:
-                missions_dict[mission]["flights"][flight][f"{role.lower()}_dir"] = str(dst_path.parent)
-            elif role == "PANEL":
-                if "panels" not in missions_dict[mission]:
-                    missions_dict[mission]["panels"] = []
-                panel_path = str(dst_path.parent)
-                if panel_path not in missions_dict[mission]["panels"]:
-                    missions_dict[mission]["panels"].append(panel_path)
-
-        update_config_path("missions", missions_dict)            
-
+        set_config_params(plan, expected_bands)
         
 
     return {

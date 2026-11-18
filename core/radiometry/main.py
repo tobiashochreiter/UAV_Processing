@@ -1,96 +1,149 @@
 import cv2
 import numpy as np
+import pandas as pd
+from pathlib import Path
+from utils.file_handler import channel_from_file
+from config.handler import load_config
+from core.radiometry.panel_detector import detect_reflectance_panel
 
 """
-Modul 3: Radiometrische Kalibrierung
-- Erkennt automatisch das Reflectance Panel vor/nach dem Flug
-- Liest Sun-Sensor-Metadaten (Solar Irradiance) aus XMP
-- Berechnet Kalibrierungsfaktoren für Reflexionswerte
+Modul 3: Radiometric Calibration
+- Detects panels automatically
+- Reads sun sensor data
+- Calculates Calibration values per image
 """
 
-def detect_reflectance_panel(image_path: str):
-    """Detects the grey reflectance surface in an image."""
-    print(f"[Radiometry] Searching Panel in: {image_path}")
-    # TODO: Target-Erkennung (z.B. ARuco oder Thresholding)
+
+def extract_panel_values(image_path: str):
+    """
+    1. Detect panel
+    2. Cut the area of the panel
+    3. Average the grey values per channel
+    """
+    # 1. Call detection function
+    panel_detection= detect_reflectance_panel(image_path)
+    
+    if panel_detection is None:
+        return None
+
+    panel_pts,_ = panel_detection
+    
+    if panel_pts is None or len(panel_pts) == 0:
+        print("No panel found - No calibration posible.")
+        return None
+        
     img = cv2.imread(image_path)
     if img is None:
-        print(f"[Radiometry] Error: Could not load image {image_path}")
         return None
+
+    mask = np.zeros(img.shape[:2], dtype=np.uint8)
+    
+    # 2. Das schräge Viereck (pts_pan) mit Weiß (255) in die Maske "zeichnen" (füllen)
+    cv2.fillPoly(mask, [panel_pts.astype(np.int32)], 255)
+    
+    # 3. cv2.mean berechnet automatisch den Durchschnitt aller Pixel, 
+    # die innerhalb der weißen Maske liegen!
+    # Gibt bei BGR-Bildern ein Tupel zurück: (Mean_Blue, Mean_Green, Mean_Red, 0)
+    mean_val = cv2.mean(img, mask=mask)
+
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    mean_gray = cv2.mean(gray, mask=mask)[0]
+
+    img_dtype = img.dtype
+    print(f"[Radiometry] Bild-Datentyp erkannt: {img_dtype}")
+    
+    # 2. MAXIMALEN WERT (Bit-Tiefe) FESTLEGEN
+    if img_dtype == np.uint8:
+        max_sensor_val = 255.0
+        print("[Radiometry] 8-Bit Bild")
+    elif img_dtype == np.uint16:
+        max_sensor_val = 65535.0
+        print("[Radiometry] 16-Bit Bild")
+    else:
+        # Fallback, falls OpenCV es z.B. als float eingelesen hat
+        max_sensor_val = float(np.max(img))
+        print(f"[Radiometry] Anderer Datentyp, max Wert: {max_sensor_val}")
+    
+    reference_reflectance = mean_gray/max_sensor_val
+    print(f"[Radiometry] Reflectance value of calibration image: {reference_reflectance}")
+   
+    return reference_reflectance
 
 
-    # ---------------------------------------------------------
-    # 1. Methode: ArUco-Marker-Erkennung (Standard bei DJI-Panels)
-    # ---------------------------------------------------------
-    try:
-        # DJI nutzt standardmäßig oft 4x4 oder 5x5 ArUco-Dictionaries
-        aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
-        parameters = cv2.aruco.DetectorParameters()
+def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 0.75):
+    panel_value_dict = {}
+    channel_count = {}
+    reflectance = {}
+    
+    panel_dir_path = Path(panel_dir).resolve()
+    valid_extensions = {".jpg", ".jpeg", ".tif", ".tiff", ".JPG", ".TIF", ".TIFF"}
+    panel_paths = [p for p in panel_dir_path.iterdir() if p.suffix in valid_extensions]
+    
+    channel_names = {"Green": "G", "Red": "R", "RedEdge": "RE", "NIR": "NIR", "RGB": "RGB"}
+    fallback_reflectance = {"RGB": fallback_refl, "G": fallback_refl, "R": fallback_refl, "RE": fallback_refl, "NIR": fallback_refl}
+
+    for path in panel_paths:
+        path_str = str(path)
+        channel = channel_from_file(path_str)
+        if not channel:
+            continue
+        channel = channel_names.get(channel, channel)
         
-        # Kompatibilität für verschiedene OpenCV-Versionen (v4.7+ nutzt ArucoDetector)
-        if hasattr(cv2.aruco, "ArucoDetector"):
-            detector = cv2.aruco.ArucoDetector(aruco_dict, parameters)
-            corners, ids, rejected = detector.detectMarkers(gray)
+        panel_value = extract_panel_values(path_str)
+        if panel_value is None:
+            continue
+
+        if isinstance(panel_value, (list, np.ndarray)):
+            panel_value = np.mean(panel_value)
+
+        if channel not in panel_value_dict:
+            channel_count[channel] = 1
+            panel_value_dict[channel] = panel_value
         else:
-            corners, ids, rejected = cv2.aruco.detectMarkers(gray, aruco_dict, parameters=parameters)
-            
-        if ids is not None and len(ids) > 0:
-            print(f"[Radiometry] ArUco marker(s) found! IDs: {ids.flatten()}")
-            
-            # Nimm den ersten gefundenen Marker als Ankerpunkt
-            marker_corners = corners[0][0]
-            
-            # Berechne den Mittelpunkt des Markers
-            center = marker_corners.mean(axis=0)
-            
-            return {
-                "method": "aruco",
-                "center": (int(center[0]), int(center[1])),
-                "marker_corners": marker_corners.tolist(),
-                # Optional: Definiere eine Bounding Box um den Marker herum als Panel-Region
-                "bbox": cv2.boundingRect(marker_corners.astype(int))
-            }
-    except Exception as e:
-        print(f"[Radiometry] ArUco detection skipped/failed: {e}")
+            count = channel_count[channel]
+            panel_value_dict[channel] = (panel_value_dict[channel] * count + panel_value) / (count + 1)
+            channel_count[channel] += 1
 
-    # ---------------------------------------------------------
-    # 2. Methode: Fallback über Schwellenwert & Konturen (Geometrie)
-    # ---------------------------------------------------------
-    print("[Radiometry] ArUco not found. Trying contour/threshold fallback...")
-    
-    # Adaptives Thresholding oder Kantenerkennung, um das quadratische Panel zu finden
-    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-    _, thresh = cv2.threshold(blurred, 60, 240, cv2.THRESH_BINARY)
-    
-    contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    
-    for cnt in sorted(contours, key=cv2.contourArea, reverse=True):
-        area = cv2.contourArea(cnt)
-        if area > 2000:  # Mindestfläche für das Panel in Pixeln
-            peri = cv2.arcLength(cnt, True)
-            approx = cv2.approxPolyDP(cnt, 0.02 * peri, True)
+    correction = {}
+
+    if reflectance_dir is None:
+        reflectance = fallback_reflectance
+        for channel, val in panel_value_dict.items():
+            ref = reflectance.get(channel, fallback_refl)
+            if ref > 0:
+                correction[channel] = val / ref
+        return correction
+    else:
+        reflectance_df = pd.read_csv(reflectance_dir, names=['wavelength', 'value'])
+        cfg = load_config()
+        band_data = cfg.get("sensors", {}).get("bands", {})
+        
+        wavelengths = {}
+        for item in band_data:
+            name = item.get('name')
+            mapped_name = channel_names.get(name, name)
+            wavelengths[mapped_name] = item.get('central_wavelength')
+
+        df_sorted = reflectance_df.sort_values('wavelength')
+        x_meas = df_sorted['wavelength'].values
+        y_meas = df_sorted['value'].values
+
+        for channel, wl in wavelengths.items():
+            if wl is not None:
+                interpolated_val = np.interp(wl, x_meas, y_meas)
+                reflectance[channel] = interpolated_val
+            else:
+                reflectance[channel] = fallback_reflectance.get(channel, 0.50)
             
-            # Suche nach viereckigen Objekten (Quadranten des Panels)
-            if len(approx) == 4:
-                x, y, w, h = cv2.boundingRect(approx)
-                aspect_ratio = float(w) / h
+            if channel in panel_value_dict and reflectance[channel] > 0:
+                correction[channel] = panel_value_dict[channel] / reflectance[channel]
                 
-                # Panel ist quadratisch (Aspect Ratio nahe 1.0)
-                if 0.8 <= aspect_ratio <= 1.2:
-                    print(f"[Radiometry] Potential panel contour found with area {area}")
-                    return {
-                        "method": "contour",
-                        "center": (int(x + w / 2), int(y + h / 2)),
-                        "bbox": (x, y, w, h)
-                    }
-
-    print("[Radiometry] Warning: No reflectance panel detected.")
-    return None
+        return correction
+            
 
 
+def apply_radiometric_correction(rgb_dir: str, ms_dir=None, sun_sensor=True):
+    """Apply correction from refernce panel and sun sensor"""
 
-
-def apply_sun_sensor_correction(image_metadata: dict):
-    """Gleicht Lichtschwankungen während des Fluges via Sun Sensor aus."""
-    print("[Radiometry] Berechne Sun-Sensor-Korrektur...")
     pass
+

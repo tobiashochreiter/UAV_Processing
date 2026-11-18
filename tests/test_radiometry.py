@@ -1,0 +1,68 @@
+import sys
+import cv2
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+from core.radiometry.main import detect_reflectance_panel
+from config.handler import load_config
+
+def plot_panel_pos(image_path: str, refl_panel: dict):
+    """
+    Plottet das Originalbild mit markierter Reflexionstafel. 
+    Skaliert das Anzeigefenster automatisch, falls das Bild zu groß für den Bildschirm ist.
+    """
+    if not refl_panel:
+        print(f"[Plot] Keine Panel-Daten zum Plotten vorhanden für {image_path}")
+        return
+
+    # Originalbild einlesen
+    img = cv2.imread(image_path)
+    if img is None:
+        print(f"[Plot] Fehler beim Laden des Originalbildes: {image_path}")
+        return
+
+    # Koordinaten und Methode aus dem Dictionary auslesen
+    x, y, w, h = refl_panel["bbox"]
+    center = refl_panel["center"]
+    method = refl_panel.get("method", "unknown")
+
+    # 1. Bounding Box und Zentrum auf das Originalbild zeichnen
+    cv2.rectangle(img, (x, y), (x + w, y + h), (0, 255, 0), 3)
+    cv2.circle(img, center, 6, (0, 0, 255), -1)
+    label = f"Panel ({method})"
+    cv2.putText(img, label, (x, max(30, y - 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+
+    # 2. Für die Anzeige: Prüfen, ob das Bild größer als z.B. 1280x720 ist, und ggf. skalieren
+    h_orig, w_orig = img.shape[:2]
+    max_w, max_h = 1280, 720
+    
+    if w_orig > max_w or h_orig > max_h:
+        # Skalierungsfaktor berechnen
+        scale = min(max_w / w_orig, max_h / h_orig)
+        new_w = int(w_orig * scale)
+        new_h = int(h_orig * scale)
+        img_display = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+        print(f"[Plot] Bild für die Anzeige von {w_orig}x{h_orig} auf {new_w}x{new_h} skaliert.")
+    else:
+        img_display = img
+
+    # 3. Fenster vorbereiten und anzeigen (mit fixer Größe, damit OpenCV es nicht abschneidet)
+    window_title = f"Originalbild mit Panel - {Path(image_path).name}"
+    cv2.namedWindow(window_title, cv2.WINDOW_NORMAL)
+    cv2.imshow(window_title, img_display)
+    
+    print(f"[Plot] Zeige Gesamtbild an. Drücke eine beliebige Taste im Bildfenster, um fortzufahren...")
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
+
+
+path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105724_0001_D.JPG"
+test_panel = detect_reflectance_panel(path)
+
+print(test_panel)
+
+import cv2
+from pathlib import Path
+
+
+
+plot_panel_pos(path,test_panel)

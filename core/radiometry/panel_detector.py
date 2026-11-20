@@ -7,6 +7,9 @@ sys.path.append(str(Path(__file__).resolve().parent.parent.parent))
 
 
 def find_qr_code(image_path):   
+    #turn off warnings while reading
+    cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
+
     img = cv2.imread(image_path)
     if img is None:
         print(f"[Radiometry] Fehler beim Laden des Bildes: {image_path}")
@@ -86,12 +89,12 @@ def plot_panel_detection(image_path,pts_pan,pts_qr):
 
 if __name__ == "__main__":
     path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105724_0001_MS_G.TIF"
-    #panel, qr = detect_reflectance_panel(path)
-    #plot_panel_detection(path,panel,qr)
+    panel, qr = detect_reflectance_panel(path)
+    plot_panel_detection(path,panel,qr)
     #print(panel)
     from core.radiometry.main import extract_panel_values, get_panel_corrections
-    val = extract_panel_values(path)
-    print (val)
+    #val = extract_panel_values(path)
+    #print (val)
 
-    corr = get_panel_corrections(r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021")
-    print(corr)
+    corr,irr = get_panel_corrections(r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021")
+    print(corr, irr)

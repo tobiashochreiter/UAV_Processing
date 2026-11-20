@@ -19,11 +19,17 @@ def find_file(dir_path:str, datatype:str)-> list[str]:
     return found_files
 
 def channel_from_file(path:str):
-    path_no_ending = path.rsplit(".", 1)[0]
+    path_str = str(path)
+    path_no_ending = path_str.rsplit(".", 1)[0]
     if "_" in path_no_ending:
         channel = path_no_ending.split("_")[-1].upper()
     return channel
 
+
+def dir_to_paths(directory: str):
+    dir_path = Path(directory).resolve()
+    valid_extensions = {".jpg", ".jpeg", ".tif", ".tiff", ".JPG", ".TIF", ".TIFF"}
+    return [p for p in dir_path.iterdir() if p.suffix in valid_extensions]
 
 
 def ensure_dir(dir_path: str):

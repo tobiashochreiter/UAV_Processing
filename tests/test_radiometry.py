@@ -55,14 +55,35 @@ def plot_panel_pos(image_path: str, refl_panel: dict):
     cv2.destroyAllWindows()
 
 
-path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105724_0001_D.JPG"
-test_panel = detect_reflectance_panel(path)
+#path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105724_0001_D.JPG"
+#test_panel = detect_reflectance_panel(path)
 
-print(test_panel)
+#print(test_panel)
 
-import cv2
-from pathlib import Path
+#import cv2
+#from pathlib import Path
 
+#plot_panel_pos(path,test_panel)
 
+if __name__ == "__main__":
+    import exiftool
 
-plot_panel_pos(path,test_panel)
+    cfg = load_config() 
+    exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
+    kwargs = {"executable": exiftool_path} if exiftool_path else {}
+
+    test_img = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
+    test_panel = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105727_0002_MS_G.TIF"
+    img_path = Path(test_img)
+    panel_path = Path(test_panel)
+
+    with exiftool.ExifToolHelper(**kwargs) as et:
+        metadata_img = et.get_metadata(img_path)[0]
+        img_irradiance = metadata_img.get("XMP:Irradiance")
+        img_exposure_time = metadata_img.get("XMP:ExposureTime")
+        metadata_panel = et.get_metadata(panel_path)[0]
+        panel_irradiance = metadata_panel.get("XMP:Irradiance")
+        panel_exposure_time = metadata_panel.get("XMP:ExposureTime")
+        print(f"Irradiance:\n[IMG]:   {img_irradiance}\n[PANEL]: {panel_irradiance}")
+        print(f"Exposure Time:\n[IMG]:   {img_exposure_time}\n[PANEL]: {panel_exposure_time}")
+

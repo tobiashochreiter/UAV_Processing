@@ -2,6 +2,8 @@ import cv2
 import numpy as np
 import pandas as pd
 from pathlib import Path
+import statistics
+from collections import defaultdict
 import exiftool
 from utils.file_handler import channel_from_file, dir_to_paths
 from config.handler import load_config
@@ -34,7 +36,7 @@ def extract_panel_values(image_path: str):
         print("No panel found - No calibration posible.")
         return None
         
-    img = cv2.imread(image_path)
+    img = cv2.imread(image_path,cv2.IMREAD_UNCHANGED)
     if img is None:
         return None
 
@@ -50,21 +52,7 @@ def extract_panel_values(image_path: str):
 
     #gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     #mean_gray = cv2.mean(gray, mask=mask)[0]
-
-    img_dtype = img.dtype
-    print(f"[Radiometry] Bild-Datentyp erkannt: {img_dtype}")
-    
-    # 2. MAXIMALEN WERT (Bit-Tiefe) FESTLEGEN
-    if img_dtype == np.uint8:
-        max_sensor_val = 255.0
-        print("[Radiometry] 8-Bit Bild")
-    elif img_dtype == np.uint16:
-        max_sensor_val = 65535.0
-        print("[Radiometry] 16-Bit Bild")
-    else:
-        # Fallback, falls OpenCV es z.B. als float eingelesen hat
-        max_sensor_val = float(np.max(img))
-        print(f"[Radiometry] Anderer Datentyp, max Wert: {max_sensor_val}")
+    _,max_sensor_val = _get_img_datatype(img, messages=True)
     
     reference_reflectance = mean_gray/max_sensor_val
     print(f"[Radiometry] Reflectance value of calibration image: {reference_reflectance}")
@@ -78,9 +66,7 @@ def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 
     reflectance = {}
     panel_irradiance = {}
     
-    panel_dir_path = Path(panel_dir).resolve()
-    valid_extensions = {".jpg", ".jpeg", ".tif", ".tiff", ".JPG", ".TIF", ".TIFF"}
-    panel_paths = [p for p in panel_dir_path.iterdir() if p.suffix in valid_extensions]
+    panel_paths = dir_to_paths(panel_dir)
     
     channel_names = {"Green": "G", "Red": "R", "RedEdge": "RE", "NIR": "NIR", "RGB": "D"}
     fallback_reflectance = {"D": fallback_refl, "G": fallback_refl, "R": fallback_refl, "RE": fallback_refl, "NIR": fallback_refl}
@@ -98,13 +84,13 @@ def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 
 
             metadata = et.get_metadata(path)[0]
             raw_irradiance = metadata.get("XMP:Irradiance")
+      
             
             # Sicher in float umwandeln (falls als str oder None geliefert)
             try:
                 irradiance = float(raw_irradiance) if raw_irradiance is not None else None
             except (ValueError, TypeError):
                 irradiance = None
-
 
             panel_value = extract_panel_values(path_str)
             if panel_value is None:
@@ -180,38 +166,85 @@ def apply_radiometric_correction(
 
     calibration={}
     
-    corr, irr = get_panel_corrections(panel_dirs[0],reflectance_dir)
+    panel_corr, panel_irr = get_panel_corrections(panel_dirs[0],reflectance_dir)
     if len(panel_dirs)==2:
         corr2, irr2 = get_panel_corrections(panel_dirs[1],reflectance_dir)
-        corr = {k: (corr[k] + corr2[k]) / 2 for k in corr}
-        irr = {k: (irr[k] + irr2[k]) / 2 for k in irr}
+        panel_corr = {k: (panel_corr[k] + corr2[k]) / 2 for k in panel_corr}
+        panel_irr = {k: (panel_irr[k] + irr2[k]) / 2 for k in panel_irr}
 
     rgb_paths = dir_to_paths(rgb_dir)
+    if ms_dir:
+        ms_paths = dir_to_paths(ms_dir)
 
-    if sun_sensor ==True:
-        for k in corr:
-            calibration[k]=irr[k]*corr[k]
-    else:
-        calibration = corr
+    calibration = panel_corr
 
-    kwargs = {"executable": exiftool_path} if exiftool_path else {}
-    with exiftool.ExifToolHelper(**kwargs) as et: 
-        if "RGB" in calibration:
-            copy_dir_rgb = _create_suffix_dir(rgb_dir,"cal",copy)    
-            for path in rgb_paths:
-                corrected_img = _calibrate_image(path,calibration,et,sun_sensor)
-                _save_cal_image(path, corrected_img,copy_dir_rgb)
 
-        if ms_dir:
-            copy_dir_ms = _create_suffix_dir(ms_dir,"cal",copy)   
-            ms_paths = dir_to_paths(ms_dir)
-            for path in ms_paths:
-                corrected_img =_calibrate_image(path,calibration,et,sun_sensor)
-                _save_cal_image(path, corrected_img, copy_dir_ms)
+    if sun_sensor:    
+        kwargs = {"executable": exiftool_path} if exiftool_path else {}
+        with exiftool.ExifToolHelper(**kwargs) as et:
+            rgb_irr = et.get_tags(rgb_paths,tags=["XMP:Irradiance"])
+            if ms_dir:
+                ms_irr = et.get_tags(ms_paths, tags=["XMP:Irradiance"])
+                img_irr = rgb_irr + ms_irr
+            else: img_irr = rgb_irr
+   
+        irr_by_channel = defaultdict(list)
+
+        for irr in img_irr:
+            raw_irr = irr.get("XMP:Irradiance")
+            if raw_irr is None:
+                continue
+
+            file_path = irr["SourceFile"]
+            channel = channel_from_file(file_path)
+            irr_by_channel[channel].append(float(raw_irr))
+
+        median_irr = {
+            channel: statistics.median(values)
+            for channel, values in irr_by_channel.items()
+            if values
+        }
+ 
+        use_panel_irr = True
+        for channel in panel_irr:
+            if not (0.8 < panel_irr[channel]/median_irr[channel] < 1.2): use_panel_irr=False
+
+        if use_panel_irr: calibration = {k: panel_corr[k] * panel_irr[k] for k in calibration}
+        else: calibration = {k: panel_corr[k] * median_irr[k] for k in calibration}
+
         
+    if "RGB" in calibration:
+        copy_dir_rgb = _create_suffix_dir(rgb_dir,"cal",copy)    
+        for path in rgb_paths:
+            corrected_img = _calibrate_image(path,calibration,et,sun_sensor)
+            _save_cal_image(path, corrected_img,copy_dir_rgb)
 
+    if ms_dir:
+        copy_dir_ms = _create_suffix_dir(ms_dir,"cal",copy)
+        for path in ms_paths:
+            corrected_img =_calibrate_image(path,calibration,et,sun_sensor)
+            _save_cal_image(path, corrected_img, copy_dir_ms)
+
+        
     return
                 
+
+def _get_img_datatype(img,messages=False):
+    img_dtype = img.dtype
+    if messages: print(f"[Radiometry] Bild-Datentyp erkannt: {img_dtype}")
+
+    if img_dtype == np.uint8:
+        max_sensor_val = 255.0
+        if messages: print("[Radiometry] 8-Bit Bild")
+    elif img_dtype == np.uint16:
+        max_sensor_val = 65535.0
+        if messages: print("[Radiometry] 16-Bit Bild")
+    else:
+        # Fallback, falls OpenCV es z.B. als float eingelesen hat
+        max_sensor_val = float(np.max(img))
+        if messages: print(f"[Radiometry] Anderer Datentyp, max Wert: {max_sensor_val}")
+    return img_dtype, max_sensor_val
+
 
 def _calibrate_image(path,calibration,et,sun_sensor):
     meta = et.get_metadata(path)[0]
@@ -221,9 +254,12 @@ def _calibrate_image(path,calibration,et,sun_sensor):
     if img is None:
         return None
 
+    img_dtype, max_sensor_val = _get_img_datatype(img)
+
     img_float = img.astype(np.float32)
     if sun_sensor:
         raw_img_irr = meta.get("XMP:Irradiance")
+        
         try:
             img_irr = float(raw_img_irr) if raw_img_irr is not None else None
         except (ValueError, TypeError):
@@ -232,11 +268,13 @@ def _calibrate_image(path,calibration,et,sun_sensor):
         if img_irr is None or img_irr == 0.0 or np.isnan(img_irr):
             print(f"[Radiometry] Warnung: Ungültige Irradiance in {Path(path).name}, überspringe.")
             return None
+        
         img_calibrated = img_float*calibration[channel]/img_irr
 
     else:
         img_calibrated = img_float*calibration[channel]
-    corrected_img = np.clip(img_calibrated, 0, 255).astype(np.uint8)
+    corrected_img = np.clip(img_calibrated, 0, max_sensor_val).astype(img_dtype)
+
     return corrected_img
 
 

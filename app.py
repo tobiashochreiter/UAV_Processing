@@ -16,8 +16,8 @@ update_config_path("project_root", str(project_root))
 update_config_path("rtklib_path", str(rtklib_path))
 update_config_path("exiftool_path", str(exiftool_path))
 
-st.set_page_config(page_title="UAV Processing Pipeline", layout="wide")
-st.title("Automatisierte UAV-Datenprozessierung")
+st.set_page_config(page_title="UAV Processing", layout="wide")
+st.title("Automatic UAV Data Processing")
 
 # Tabs für das Frontend
 tab1, tab2, tab3, tab4, tab5 = st.tabs(["Precheck", "PPK","Radiometric ","SfM", "Ergebnisse & Validierung"])

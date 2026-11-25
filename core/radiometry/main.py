@@ -171,62 +171,79 @@ def apply_radiometric_correction(
         corr2, irr2 = get_panel_corrections(panel_dirs[1],reflectance_dir)
         panel_corr = {k: (panel_corr[k] + corr2[k]) / 2 for k in panel_corr}
         panel_irr = {k: (panel_irr[k] + irr2[k]) / 2 for k in panel_irr}
-
+    
+    all_paths=list()
+    copy_dirs=list()
     rgb_paths = dir_to_paths(rgb_dir)
+
+    if "RGB" in calibration:
+        all_paths += rgb_paths
+        if copy:
+            copy_dir_rgb = _create_suffix_dir(rgb_dir,"cal",copy)  
+            copy_dirs+=[copy_dir_rgb]*len(rgb_paths)
     if ms_dir:
         ms_paths = dir_to_paths(ms_dir)
+        all_paths += ms_paths
+        if copy:
+            copy_dir_ms = _create_suffix_dir(ms_dir,"cal",copy)
+            copy_dirs+= [copy_dir_ms]*len(ms_paths)
 
     calibration = panel_corr
 
+    calibration_df = pd.DataFrame({"SourceFile":all_paths})
+    calibration_df["FileName"] = calibration_df["SourceFile"].apply(lambda x: str(x.name))
+    calibration_df["SourceFile"]= calibration_df["SourceFile"].astype(str)
+    if copy: 
+        calibration_df["CopyDir"] = copy_dirs
+        calibration_df["CopyDir"] = calibration_df.apply(
+            lambda row: str(Path(row["CopyDir"]) / Path(row["SourceFile"]).name), axis=1)
+    else: calibration_df["CopyDir"] = str(Path(calibration_df["SourceFile"]))
 
-    if sun_sensor:    
+    calibration_df["Channel"]=calibration_df["SourceFile"].apply(channel_from_file)
+    calibration_df["PanelCorrection"]=calibration_df["Channel"].map(panel_corr)
+    calibration_df["PanelIrradiance"]=calibration_df["Channel"].map(panel_irr)
+    calibration_df["Calibration"] = calibration_df["PanelCorrection"]
+
+    
+    if sun_sensor:
+        print("[Radiometry] Get Image Irradiance")    
         kwargs = {"executable": exiftool_path} if exiftool_path else {}
         with exiftool.ExifToolHelper(**kwargs) as et:
-            rgb_irr = et.get_tags(rgb_paths,tags=["XMP:Irradiance"])
+            img_irr = []
+            if 'RGB' in calibration:
+                rgb_irr = et.get_tags(rgb_paths,tags=["XMP:Irradiance"])
+                img_irr += rgb_irr
             if ms_dir:
                 ms_irr = et.get_tags(ms_paths, tags=["XMP:Irradiance"])
-                img_irr = rgb_irr + ms_irr
-            else: img_irr = rgb_irr
-   
-        irr_by_channel = defaultdict(list)
+                img_irr += ms_irr
 
-        for irr in img_irr:
-            raw_irr = irr.get("XMP:Irradiance")
-            if raw_irr is None:
-                continue
+        print("add irradiance to df")
+        irradiance_df = pd.DataFrame(img_irr)
+        irradiance_df['FileName']=irradiance_df["SourceFile"].apply(lambda x: str(Path(x).name))
+        calibration_df = pd.merge(calibration_df,irradiance_df[['FileName','XMP:Irradiance']],on='FileName', how = 'left')
+        calibration_df = calibration_df.rename(columns={"XMP:Irradiance":"Irradiance"})
+        calibration_df["Irradiance"]=calibration_df["Irradiance"].astype("Float32")
 
-            file_path = irr["SourceFile"]
-            channel = channel_from_file(file_path)
-            irr_by_channel[channel].append(float(raw_irr))
+        calibration_df["MedianIrr"] = calibration_df.groupby("Channel")["Irradiance"].transform("median")
+        calibration_df["PanelIrradiance"] = calibration_df["Channel"].map(panel_irr)
 
-        median_irr = {
-            channel: statistics.median(values)
-            for channel, values in irr_by_channel.items()
-            if values
-        }
- 
-        use_panel_irr = True
-        for channel in panel_irr:
-            if not (0.8 < panel_irr[channel]/median_irr[channel] < 1.2): use_panel_irr=False
+        median_irr = calibration_df[['Channel', 'MedianIrr']].drop_duplicates().reset_index(drop=True)
+        median_irr["PanelIrradiance"] = median_irr["Channel"].map(panel_irr)
 
-        if use_panel_irr: calibration = {k: panel_corr[k] * panel_irr[k] for k in calibration}
-        else: calibration = {k: panel_corr[k] * median_irr[k] for k in calibration}
+        irr_tol = [0.8,1.2]
+        irr_ratio =  median_irr["PanelIrradiance"]/ median_irr["MedianIrr"]
+        irr_ratio = irr_ratio.dropna()
+        use_panel_irr = irr_ratio.between(irr_tol[0], irr_tol[1]).all()
 
-        
-    if "RGB" in calibration:
-        copy_dir_rgb = _create_suffix_dir(rgb_dir,"cal",copy)    
-        for path in rgb_paths:
-            corrected_img = _calibrate_image(path,calibration,et,sun_sensor)
-            _save_cal_image(path, corrected_img,copy_dir_rgb)
 
-    if ms_dir:
-        copy_dir_ms = _create_suffix_dir(ms_dir,"cal",copy)
-        for path in ms_paths:
-            corrected_img =_calibrate_image(path,calibration,et,sun_sensor)
-            _save_cal_image(path, corrected_img, copy_dir_ms)
+        if use_panel_irr:
+            calibration_df["Calibration"] = calibration_df["PanelCorrection"]*calibration_df["PanelIrradiance"]/calibration_df["Irradiance"]
+        else:
+            print('[Radiometry] Panel Irradiance not fitting with flight irradiance... using flight irradiance median instead')
+            calibration_df["Calibration"] = calibration_df["PanelCorrection"]*calibration_df["MedianIrr"]/calibration_df["Irradiance"]
+    print("[Radiometry] Apply and Save")
+    calibration_df.apply(lambda row: _calibrate_and_save_image(row['SourceFile'], row['Calibration'], row['CopyDir']), axis=1)
 
-        
-    return
                 
 
 def _get_img_datatype(img,messages=False):
@@ -246,36 +263,19 @@ def _get_img_datatype(img,messages=False):
     return img_dtype, max_sensor_val
 
 
-def _calibrate_image(path,calibration,et,sun_sensor):
-    meta = et.get_metadata(path)[0]
-    channel = channel_from_file(str(path))
 
+def _calibrate_and_save_image(path,calibration,save_dir):
     img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if img is None:
         return None
 
     img_dtype, max_sensor_val = _get_img_datatype(img)
-
     img_float = img.astype(np.float32)
-    if sun_sensor:
-        raw_img_irr = meta.get("XMP:Irradiance")
-        
-        try:
-            img_irr = float(raw_img_irr) if raw_img_irr is not None else None
-        except (ValueError, TypeError):
-            img_irr = None
 
-        if img_irr is None or img_irr == 0.0 or np.isnan(img_irr):
-            print(f"[Radiometry] Warnung: Ungültige Irradiance in {Path(path).name}, überspringe.")
-            return None
-        
-        img_calibrated = img_float*calibration[channel]/img_irr
+    img_calibrated = img_float*calibration
+    img_calibrated = np.clip(img_calibrated, 0, max_sensor_val).astype(img_dtype)
+    cv2.imwrite(str(save_dir), img_calibrated)
 
-    else:
-        img_calibrated = img_float*calibration[channel]
-    corrected_img = np.clip(img_calibrated, 0, max_sensor_val).astype(img_dtype)
-
-    return corrected_img
 
 
 def _create_suffix_dir(dir,suffix,copy):
@@ -285,11 +285,3 @@ def _create_suffix_dir(dir,suffix,copy):
         copy_dir.mkdir(parents=True, exist_ok=True)
         return copy_dir
     return None
-
-def _save_cal_image(path, image, copy_dir=None):
-    if copy_dir:
-        org_path = Path(path)
-        save_dir = copy_dir / org_path.name
-        cv2.imwrite(str(save_dir), image)
-    else:
-        cv2.imwrite(path, image)

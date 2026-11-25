@@ -17,8 +17,9 @@ exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
 test_metadata = list()
 source_path = "C:/Users/tobia/Desktop/Uni/Masterarbeit/Testflug/Doesen_raw_images/DJI_202608261030_020_Doesen-M3multispectral02"
 images_names = [
-    "DJI_20260826103451_0002_D.JPG","DJI_20260826103451_0002_MS_G.TIF","DJI_20260826103451_0002_MS_R.TIF",
-     "DJI_20260826103451_0002_MS_RE.TIF","DJI_20260826103451_0002_MS_NIR.TIF"]
+    "DJI_20260826103451_0002_D.JPG"]
+    #,"DJI_20260826103451_0002_MS_G.TIF","DJI_20260826103451_0002_MS_R.TIF",
+    # "DJI_20260826103451_0002_MS_RE.TIF","DJI_20260826103451_0002_MS_NIR.TIF"]
 for image_name in images_names:
   with exiftool.ExifToolHelper(executable=exiftool_path) as et:
     metadata = et.get_metadata(f"{source_path}/{image_name}")

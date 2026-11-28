@@ -1,0 +1,12 @@
+services:
+  nodeodm:
+    image: opendronemap/nodeodm:${ODM_TAG:-latest}
+    container_name: nodeodm
+    ports:
+      - "${ODM_PORT:-3000}:3000"
+    mem_limit: ${ODM_MEM:-8g}
+    memswap_limit: ${ODM_MEM:-8g}
+    cpus: ${ODM_CPUS:-4}
+    volumes:
+      - ${ODM_DATA_DIR:-./odm_data}:/var/www/data
+    restart: "no"

@@ -2,7 +2,6 @@
 Geodetic helper functions for coordinate transformations.
 """
 import math
-from shapely import distance
 
 
 def geodetic_to_ecef(lat_deg, lon_deg, h_m):

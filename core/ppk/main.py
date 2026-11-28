@@ -4,7 +4,6 @@ Modul 2: Automatisierte PPK-Nachberechnung (RTKlib)
 - Verrechnet Drohnen-OBS-Daten mit Basisstation/EPOS-RINEX
 - Aktualisiert die Bild-Georeferenzierung
 """
-import cmd
 import os
 import math
 import numpy as np

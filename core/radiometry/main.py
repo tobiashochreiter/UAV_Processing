@@ -150,7 +150,7 @@ def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 
                 reflectance[channel] = fallback_reflectance.get(channel, fallback_refl)
             
             if channel in panel_value_dict and reflectance[channel] > 0:
-                correction[channel] = panel_value_dict[channel] / reflectance[channel]
+                correction[channel] = reflectance[channel] / panel_value_dict[channel] 
                 
         return correction, panel_irradiance
             
@@ -176,7 +176,7 @@ def apply_radiometric_correction(
     copy_dirs=list()
     rgb_paths = dir_to_paths(rgb_dir)
 
-    if "RGB" in calibration:
+    if "RGB" in panel_corr.keys:
         all_paths += rgb_paths
         if copy:
             copy_dir_rgb = _create_suffix_dir(rgb_dir,"cal",copy)  
@@ -244,7 +244,19 @@ def apply_radiometric_correction(
     print("[Radiometry] Apply and Save")
     calibration_df.apply(lambda row: _calibrate_and_save_image(row['SourceFile'], row['Calibration'], row['CopyDir']), axis=1)
 
-                
+
+def _calibrate_and_save_image(path,calibration,save_dir):
+    img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+    if img is None:
+        return None
+
+    img_dtype, max_sensor_val = _get_img_datatype(img)
+    img_float = img.astype(np.float32)
+
+    img_calibrated = img_float*calibration
+    img_calibrated = np.clip(img_calibrated, 0, max_sensor_val).astype(img_dtype)
+    cv2.imwrite(str(save_dir), img_calibrated)                
+
 
 def _get_img_datatype(img,messages=False):
     img_dtype = img.dtype
@@ -261,20 +273,6 @@ def _get_img_datatype(img,messages=False):
         max_sensor_val = float(np.max(img))
         if messages: print(f"[Radiometry] Anderer Datentyp, max Wert: {max_sensor_val}")
     return img_dtype, max_sensor_val
-
-
-
-def _calibrate_and_save_image(path,calibration,save_dir):
-    img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
-    if img is None:
-        return None
-
-    img_dtype, max_sensor_val = _get_img_datatype(img)
-    img_float = img.astype(np.float32)
-
-    img_calibrated = img_float*calibration
-    img_calibrated = np.clip(img_calibrated, 0, max_sensor_val).astype(img_dtype)
-    cv2.imwrite(str(save_dir), img_calibrated)
 
 
 

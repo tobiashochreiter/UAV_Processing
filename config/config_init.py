@@ -1,3 +1,4 @@
+from pathlib import Path
 from config.handler import update_config_sensor, update_config_path, load_config
 
 

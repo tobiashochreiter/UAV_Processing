@@ -35,7 +35,7 @@ CALIBRATION_MODES = {
 def get_node() -> Node:
     """Build a PyODM Node from the odm config (works for local and remote)."""
     cfg = get_config_odm()
-    return Node(cfg["host"], int(cfg["port"]))
+    return Node(cfg["host"], int(cfg["port"]), timeout=int(cfg["timeout"]))
 
 
 def check_node() -> dict:
@@ -286,6 +286,19 @@ def remove_task(uuid: str) -> bool:
     return get_node().get_task(uuid).remove()
 
 
+def list_runs(run_dir: str) -> list[dict]:
+    """Return all run_info.json contents found in run_dir, newest first."""
+    runs = []
+    for f in Path(run_dir).glob("*/run_info.json"):
+        try:
+            with open(f, "r", encoding="utf-8") as fh:
+                runs.append(json.load(fh))
+        except Exception:
+            # Skip unreadable or half-written files instead of crashing the GUI
+            continue
+    return sorted(runs, key=lambda r: r.get("started_unix", 0), reverse=True)
+
+
 if __name__ == "__main__":
     
     # Manual test: start NodeODM first, then run this file
@@ -301,7 +314,7 @@ if __name__ == "__main__":
         run_dir=odm_dir,
         preset="test",
         calibration='none',
-        name="pipeline_test_rgb",
+        name="pipeline_test_ms",
     )
     print(uuid)
 

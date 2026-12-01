@@ -8,5 +8,8 @@ services:
     memswap_limit: ${ODM_MEM:-8g}
     cpus: ${ODM_CPUS:-4}
     volumes:
-      - ${ODM_DATA_DIR:-./odm_data}:/var/www/data
+      - odm_data:/var/www/data
     restart: "no"
+
+volumes:
+  odm_data:

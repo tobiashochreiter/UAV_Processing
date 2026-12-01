@@ -8,6 +8,7 @@ DEFAULT_ODM = {
     "mode": "local",        # local | remote
     "host": "localhost",
     "port": 3000,
+    "timeout": 120,
     "mem_gb": None,         # None = derive from Docker RAM at start
     "cpus": 4,
     "image_tag": "latest",
@@ -26,6 +27,7 @@ ODM_PRESETS = {
         "pc-quality": "lowest",
         "orthophoto-resolution": 20,
         "fast-orthophoto": True,
+        "dsm": False,
         # Keep pixel values as unchanged as possible (reflectance)
         "texturing-skip-global-seam-leveling": True,
         "texturing-skip-local-seam-leveling": True,

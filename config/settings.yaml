@@ -33,22 +33,29 @@ sensors:
   - name: RedEdge
     central_wavelength: 730
     fwhm: 16
-  channels:               
+  channels:
     D: RGB
     G: Green
     R: Red
     RE: RedEdge
     NIR: NIR
   modes:
-    rgb: [D]
-    rgb_nir: [D, NIR]
-    ms_all: [G, R, RE, NIR]
+    rgb:
+    - D
+    rgb_nir:
+    - D
+    - NIR
+    ms_all:
+    - G
+    - R
+    - RE
+    - NIR
 odm:
-  mode: local          # local | remote
+  mode: local
   host: localhost
   port: 3000
   mem_gb: 16
-  cpus: 8
+  cpus: 4
   max_concurrency: 8
   options:
     feature-quality: high

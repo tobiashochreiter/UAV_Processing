@@ -123,6 +123,7 @@ def start_task(
     overrides: dict | None = None,
     custom_channels: set[str] | None = None,
     name: str = "uav",
+    gcp_file: str | None = None
 ) -> str:
     """Collect images, create the ODM task and write run_info.json.
 
@@ -137,6 +138,12 @@ def start_task(
     images = collect_images(dirs, channels)
     if not images:
         raise ValueError(f"No images found for channels {sorted(channels)}.")
+
+    if gcp_file:
+    # NodeODM picks up the GCP file by its name
+        if Path(gcp_file).name != "gcp_list.txt":
+            raise ValueError("GCP file must be named gcp_list.txt")
+        images.append(gcp_file)
 
     # Explicit overrides win over the calibration settings
     options = apply_primary_band(
@@ -166,6 +173,7 @@ def start_task(
         "node": node_info,
         "started_unix": started,
         "source_dirs": dirs,
+        "gcp_file": gcp_file,
     }
     with open(run_path / "run_info.json", "w", encoding="utf-8") as f:
         json.dump(run_info, f, indent=2)

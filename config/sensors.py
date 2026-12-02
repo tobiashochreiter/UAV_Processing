@@ -6,7 +6,8 @@ DEFAULT_CHANNELS = {"D": "RGB", "G": "Green", "R": "Red", "RE": "RedEdge", "NIR"
 DEFAULT_MODES = {
     "rgb": ["D"],
     "rgb_nir": ["D", "NIR"],
-    "ms_all": ["G", "R", "RE", "NIR"],
+    "ms_all": ["G", "R", "NIR", "RE"],
+    "all": ["D", "G", "R", "NIR", "RE"]
 }
 
 

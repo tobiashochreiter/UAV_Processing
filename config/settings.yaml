@@ -48,8 +48,14 @@ sensors:
     ms_all:
     - G
     - R
-    - RE
     - NIR
+    - RE
+    all:
+    - D
+    - G
+    - R
+    - NIR
+    - RE
 odm:
   mode: local
   host: localhost

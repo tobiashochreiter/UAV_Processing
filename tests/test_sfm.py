@@ -1,5 +1,8 @@
-import shutil
+import sys
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+import shutil
+import rasterio
 from utils.file_handler import dir_to_paths
 
 def make_test_subset(src_dirs, dst_dir, first_id, last_id):
@@ -17,9 +20,28 @@ def make_test_subset(src_dirs, dst_dir, first_id, last_id):
                 n += 1
     return n
 
+def check_orthofoto(path):
+    """Check the metadata of the orthofoto."""
+
+    with rasterio.open(path) as src:
+        print("count:      ", src.count)
+        print("dtypes:     ", src.dtypes)
+        print("crs:        ", src.crs)
+        print("res:        ", src.res)
+        print("nodata:     ", src.nodata)
+        print("descriptions:", src.descriptions)
+        print("colorinterp:", src.colorinterp)
+        print("tags:       ", src.tags())
+        for i in range(1, src.count + 1):
+            print(i, src.tags(i))
 
 if __name__ =="__main__":
-    rgb_dir = ""
-    ms_dir = ""
-    out_dir = ""
-    make_test_subset([rgb_dir, ms_dir], out_dir, 100, 130)
+    test_uuid = "bc2fd8ee-b356-48d0-bd05-1468430182f2"
+    test_ortho =     path = fr"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\odm_runs\{test_uuid}\results\odm_orthophoto\odm_orthophoto.tif"
+
+    check_orthofoto(test_ortho)
+
+    #rgb_dir = ""
+    #ms_dir = ""
+    #out_dir = ""
+    #make_test_subset([rgb_dir, ms_dir], out_dir, 100, 130)

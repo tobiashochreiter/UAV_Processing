@@ -1,3 +1,8 @@
+import sys
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))
+import os
+import tempfile
 import cv2
 import numpy as np
 import pandas as pd
@@ -258,8 +263,23 @@ def _calibrate_and_save_image(path, calibration, save_path, et):
 
 
 def _copy_metadata(src: str, dst: str, et):
-    """cv2.imwrite drops EXIF/XMP; ODM needs BandName, CaptureUUID, GPS etc."""
-    et.execute("-TagsFromFile", src, "-all:all", "-overwrite_original", dst)             
+    """cv2.imwrite drops EXIF/XMP. Copy EXIF tags, then the complete XMP packet
+    (DJI band/rig/irradiance tags live in namespaces ExifTool cannot copy tag by tag)."""
+    # 1) EXIF (GPS, exposure, ...)
+    et.execute("-TagsFromFile", src, "-exif:all", "-overwrite_original", dst)
+
+    # 2) XMP packet as a whole block
+    xmp_bytes = et.execute("-xmp", "-b", src, raw_bytes=True)
+    if not xmp_bytes:
+        print(f"[Radiometry] Warning: no XMP found in {src}")
+        return
+    with tempfile.NamedTemporaryFile(suffix=".xmp", delete=False) as tmp:
+        tmp.write(xmp_bytes)
+        tmp_path = tmp.name
+    try:
+        et.execute("-overwrite_original", f"-xmp<={tmp_path}", dst)
+    finally:
+        os.remove(tmp_path)        
 
 
 def _get_img_datatype(img,messages=False):
@@ -287,3 +307,11 @@ def _create_suffix_dir(dir,suffix,copy):
         copy_dir.mkdir(parents=True, exist_ok=True)
         return copy_dir
     return None
+
+
+if __name__ == "__main__":
+    
+    path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105724_0001_MS_G.TIF"
+    #print(extract_panel_values(path))
+    corr, irr = get_panel_corrections(r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021")
+    print(corr["G"] * extract_panel_values(path))

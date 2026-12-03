@@ -25,7 +25,6 @@ def make_test_subset(src_dirs: list[str], dst_dir: str, first_id: int, last_id: 
 
 
 if __name__ == "__main__":
-    rgb = [r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RGB",
-    r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS"]
-    out = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\test_subset_ms"
-    print(make_test_subset(rgb, out, 100, 130), "files copied")
+    dirs = [r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS_cal"]
+    out = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\test_subset_ms_cal"
+    print(make_test_subset(dirs, out, 100, 130), "files copied")

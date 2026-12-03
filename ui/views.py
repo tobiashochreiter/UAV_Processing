@@ -398,6 +398,7 @@ def render_radiometry_tab():
     rtk_dir = ""
     rgb_dir = ""
     ms_dir = ""
+    panel_dirs = []
     ppk_path = ""
 
     if not missions:
@@ -445,7 +446,7 @@ def render_radiometry_tab():
             sun_sensor = st.checkbox("Use sun sensor", value=True)
 
     if st.button("Calibrate Radiometry", type="primary"):
-        if rgb_dir and panel_dirs:
+        if (ms_dir or rgb_dir) and panel_dirs:
             with st.spinner("Radiometrically correcting images..."):
                 try:
                     apply_radiometric_correction(rgb_dir,panel_dirs,ms_dir,sun_sensor=sun_sensor,copy=copy)

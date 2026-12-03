@@ -72,9 +72,9 @@ if __name__ == "__main__":
     exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
     kwargs = {"executable": exiftool_path} if exiftool_path else {}
 
-    test_img = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
-    test_panel = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105727_0002_MS_G.TIF"
-    img_path = Path(test_img)
+    #test_img = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
+    #test_panel = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105727_0002_MS_G.TIF"
+    """img_path = Path(test_img)
     panel_path = Path(test_panel)
 
     with exiftool.ExifToolHelper(**kwargs) as et:
@@ -85,5 +85,11 @@ if __name__ == "__main__":
         panel_irradiance = metadata_panel.get("XMP:Irradiance")
         panel_exposure_time = metadata_panel.get("XMP:ExposureTime")
         print(f"Irradiance:\n[IMG]:   {img_irradiance}\n[PANEL]: {panel_irradiance}")
-        print(f"Exposure Time:\n[IMG]:   {img_exposure_time}\n[PANEL]: {panel_exposure_time}")
+        print(f"Exposure Time:\n[IMG]:   {img_exposure_time}\n[PANEL]: {panel_exposure_time}")"""
+    img_org=r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
+    img_cal=r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS_cal\DJI_20260826103450_0001_MS_G.TIF"
+    with exiftool.ExifToolHelper(**kwargs) as et:
+        metadata_org = et.get_metadata(img_org)[0]
+        metadata_cal = et.get_metadata(img_cal)[0]
+    print(f"---ORIGINAL---\n{metadata_org}\n---CALIBRATED---\n{metadata_cal}")
 

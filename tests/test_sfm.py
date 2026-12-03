@@ -26,6 +26,7 @@ def check_orthofoto(path):
     with rasterio.open(path) as src:
         print("count:      ", src.count)
         print("dtypes:     ", src.dtypes)
+        print("Max Val:    ",src.read(1).max())
         print("crs:        ", src.crs)
         print("res:        ", src.res)
         print("nodata:     ", src.nodata)
@@ -36,7 +37,7 @@ def check_orthofoto(path):
             print(i, src.tags(i))
 
 if __name__ =="__main__":
-    test_uuid = "bc2fd8ee-b356-48d0-bd05-1468430182f2"
+    test_uuid = "ed9836d2-2d84-4cd2-aad5-f453680f7f47"
     test_ortho =     path = fr"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\odm_runs\{test_uuid}\results\odm_orthophoto\odm_orthophoto.tif"
 
     check_orthofoto(test_ortho)

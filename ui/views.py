@@ -21,7 +21,7 @@ from core.ppk.geotagging import update_geotags
 from core.radiometry.main import apply_radiometric_correction
 from config.handler import load_config, get_config_odm, update_config_odm, ODM_PRESETS
 from config.sensors import get_modes, get_channels
-from utils.file_handler import find_file
+from utils.file_handler import find_file, first_file
 import core.sfm.odm_service as odm_service
 from core.sfm import main as sfm
 
@@ -137,6 +137,7 @@ def render_ppk_tab():
     rgb_dir = ""
     ms_dir = ""
     ppk_path = ""
+    selected_mission = selected_flight = None
 
     if not missions:
         st.warning(
@@ -190,20 +191,26 @@ def render_ppk_tab():
 
     rnx2rtkp_path = cfg.get("paths", {}).get("rtklib_path", "")
     
+    # Reset defaults whenever another flight is selected (no stale paths, no IndexError)
+    sig = (selected_mission, selected_flight)
+    if st.session_state.get("ppk_sig") != sig:
+        st.session_state.update({
+            "ppk_sig": sig,
+            "ppk_obs": first_file(rtk_dir, ".obs"),
+            "ppk_out": str(rtk_dir),
+            "pos_file": first_file(rtk_dir, ".pos"),
+            "mrk_file": first_file(rtk_dir, ".mrk"),
+            "rgb_dir": str(rgb_dir),
+            "ms_dir": str(ms_dir),
+        })
+    st.session_state.setdefault("ppk_nav", "")
+    st.session_state.setdefault("ppk_base", "")
+    st.session_state.setdefault("ppk_file", "")
+    st.session_state.setdefault("mrk_file", "")
 
-
-    if "ppk_obs" not in st.session_state:
-        st.session_state["ppk_obs"] = str(default_obs_file)
-    if "ppk_nav" not in st.session_state:
-        st.session_state["ppk_nav"] = ""
-    if "ppk_base" not in st.session_state:
-        st.session_state["ppk_base"] = ""
-    if "ppk_out" not in st.session_state:
-        st.session_state["ppk_out"] = str(default_rtk_folder)
 
     # --- Input Fields with Explorer Buttons ---
     col1, col2 = st.columns(2)
-
 
     with col1:
         # 1. Rover OBS File
@@ -296,13 +303,7 @@ def render_ppk_tab():
         else:
             st.warning("Please provide paths for Rover OBS, Navigation, and Base OBS files.")
 
-
-    defaul_pos_file = find_file(rtk_dir,'.pos')[0]
-
-    if "pos_file" not in st.session_state:
-        st.session_state["pos_file"] = str(defaul_pos_file)
-    if "mrk_file" not in st.session_state:
-        st.session_state["mrk_file"] = ""
+    st.session_state["pos_file"] = str(pos_result)
 
 
     with st.expander("⚙️ Change POS and MRK files"):
@@ -343,14 +344,8 @@ def render_ppk_tab():
         else:
             st.warning("Please provide paths for POS and MRK files.")
 
-
-    if "rgb_dir" not in st.session_state:
-        st.session_state["rgb_dir"] = str(rgb_dir)
-    if "ms_dir" not in st.session_state:
-        st.session_state["ms_dir"] = str(ms_dir)
-    if "ppk_res" not in st.session_state:
-        st.session_state["ppk_res"] = str(ppk_path)
-
+    st.session_state["ppk_file"] = str(res[0])
+    
     col1, col2, col3 = st.columns(3)
     with col1:
         if st.button("📁 Browse RGB folder", key="btn_rgb"):
@@ -366,7 +361,7 @@ def render_ppk_tab():
             if file_path:
                 st.session_state["ms_dir"] = file_path
                 st.rerun()
-        ms_input = st.text_input("RGB directory", key="ms_dir")
+        ms_input = st.text_input("MS directory", key="ms_dir")
 
     with col3:
         if st.button("📁 Browse PPK result file", key="btn_ppk"):
@@ -400,6 +395,9 @@ def render_radiometry_tab():
     ms_dir = ""
     panel_dirs = []
     ppk_path = ""
+    calibrate_rgb = False
+    copy = True
+    sun_sensor = True
 
     if not missions:
         st.warning(
@@ -439,22 +437,24 @@ def render_radiometry_tab():
 
                         rgb_dir = flight_paths.get("rgb_dir", "")
                         ms_dir = flight_paths.get("ms_dir", "")
-                        panel_dirs = flight_paths.get("panels","")
+                        panel_dirs = flight_paths.get("panels",[])
 
         with col_set_mission[1]:
             copy = st.checkbox("Save results as copy", value=True)
             sun_sensor = st.checkbox("Use sun sensor", value=True)
+            calibrate_rgb = st.checkbox("Also calibrate RGB (JPG, not physical reflectance)", value=False)
 
     if st.button("Calibrate Radiometry", type="primary"):
         if (ms_dir or rgb_dir) and panel_dirs:
             with st.spinner("Radiometrically correcting images..."):
                 try:
-                    apply_radiometric_correction(rgb_dir,panel_dirs,ms_dir,sun_sensor=sun_sensor,copy=copy)
+                    apply_radiometric_correction(rgb_dir,panel_dirs,ms_dir,
+                                                 sun_sensor=sun_sensor,copy=copy,calibrate_rgb=calibrate_rgb)
                     st.success("Sucessfully calibrated images")
                 except Exception as ex:
                     st.error(f"Error during processing: {ex}")
         else:
-            st.warning("Please provide paths for RGB images and PPK result file.")
+            st.warning("Please select a flight with panel folders.")
 
 
 

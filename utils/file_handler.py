@@ -2,15 +2,17 @@
 Ordner- und Dateiverwaltung
 """
 import os
+import re
 from pathlib import Path
 from collections import Counter
+
+CAP_RE = re.compile(r"_(\d{4,})_[A-Za-z_]+\.\w+$")
 
 def find_file(dir_path:str, datatype:str)-> list[str]:
     directory = Path(dir_path)
     if not directory.is_dir():
         print(f"Directory not found: {directory}")
         return []
-
     # Ensure ending begins with dot (eg.: .obs)
     ext = datatype.lower()
     if not ext.startswith("."):
@@ -19,18 +21,17 @@ def find_file(dir_path:str, datatype:str)-> list[str]:
 
     return found_files
 
-def channel_from_file(path:str):
-    path_str = str(path)
-    path_no_ending = path_str.rsplit(".", 1)[0]
-    if "_" in path_no_ending:
-        channel = path_no_ending.split("_")[-1].upper()
-    return channel
+def channel_from_file(path: str) -> str | None:
+    """Return the channel suffix of a DJI file name (e.g. 'G', 'RE', 'NIR', 'D'), or None."""
+    stem = Path(path).stem
+    return stem.rsplit("_", 1)[-1].upper() if "_" in stem else None
 
 
-def dir_to_paths(directory: str):
+def dir_to_paths(directory: str) -> list[Path]:
+    """All still images (jpg/jpeg/tif/tiff, any case) directly inside a folder."""
     dir_path = Path(directory).resolve()
-    valid_extensions = {".jpg", ".jpeg", ".tif", ".tiff", ".JPG", ".TIF", ".TIFF"}
-    return [p for p in dir_path.iterdir() if p.suffix in valid_extensions]
+    valid = {".jpg", ".jpeg", ".tif", ".tiff"}
+    return sorted(p for p in dir_path.iterdir() if p.is_file() and p.suffix.lower() in valid)
 
 
 def collect_images(dirs: list[str], channels: set[str]) -> list[str]:
@@ -62,6 +63,32 @@ def count_images_per_channel(dirs: list[str]) -> dict[str, int]:
     return dict(counter)
 
 
+def build_capture_index(dirs: list[str]) -> dict[int, dict[str, str]]:
+    """Map capture id (number in the file name) -> {channel suffix: file path}."""
+    index: dict[int, dict[str, str]] = {}
+    for d in dirs:
+        if not d or not Path(d).is_dir():
+            continue
+        for path in dir_to_paths(d):
+            m = CAP_RE.search(path.name)
+            channel = channel_from_file(str(path))
+            if m and channel:
+                index.setdefault(int(m.group(1)), {})[channel] = str(path)
+    return index
+
+
+def first_file(dir_path: str, ext: str, exclude=("previous_pos",)) -> str:
+    if not dir_path:
+        return ""
+    candidates = (
+        str(f)
+        for f in find_file(dir_path, ext)
+        if not any(x in Path(f).parts for x in exclude)
+    )
+    return min(candidates, default="")
+
+
 def ensure_dir(dir_path: str):
     """Erstellt Ordner, falls er nicht existiert."""
     os.makedirs(dir_path, exist_ok=True)
+

@@ -16,7 +16,7 @@ update_config_path("project_root", str(project_root))
 update_config_path("rtklib_path", str(rtklib_path))
 update_config_path("exiftool_path", str(exiftool_path))
 
-st.set_page_config(page_title="UAV Processing", layout="wide")
+st.set_page_config(page_title="UAV Processing", layout="wide", page_icon="icon.ico")
 st.title("Automatic UAV Data Processing")
 
 # Tabs für das Frontend

@@ -25,7 +25,7 @@ REFLECTANCE_SCALE = 65535.0   # output: uint16, 1.0 reflectance = 65535
 cfg = load_config()
 exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
 
-def extract_panel_values(image_path: str):
+def extract_panel_values(image_path: str, black_level: float = 0.0):
     """
     1. Detect panel
     2. Cut the area of the panel
@@ -61,7 +61,9 @@ def extract_panel_values(image_path: str):
     #mean_gray = cv2.mean(gray, mask=mask)[0]
     _,max_sensor_val = _get_img_datatype(img, messages=True)
     
-    reference_reflectance = mean_gray/max_sensor_val
+    #reference_reflectance = mean_gray/max_sensor_val
+
+    reference_reflectance = max(mean_gray - black_level, 0.0) / (max_sensor_val - black_level)
     print(f"[Radiometry] Reflectance value of calibration image: {reference_reflectance}")
    
     return reference_reflectance
@@ -248,14 +250,15 @@ def apply_radiometric_correction(
     return cal_df
 
 
-def _calibrate_and_save_image(path, calibration, save_path, et):
+def _calibrate_and_save_image(path, calibration, save_path, et, black_level = 0.0):
     """Convert DN to scaled reflectance (uint16) and restore the original metadata."""
     img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if img is None or calibration is None or np.isnan(calibration):
         return None
 
     _, max_val = _get_img_datatype(img)
-    refl = (img.astype(np.float32) / max_val) * calibration
+    dn = np.clip(img.astype(np.float32) - black_level, 0, None)
+    refl = dn / (max_val - black_level) * calibration
     out = (np.clip(refl, 0, 1.0) * REFLECTANCE_SCALE).astype(np.uint16)
     cv2.imwrite(str(save_path), out)
 

@@ -1,129 +1,113 @@
-
+"""Write PPK coordinates into image metadata, matched by capture id."""
 from pathlib import Path
-import pandas as pd
+
 import exiftool
+import pandas as pd
+
 from config.handler import load_config
+from utils.file_handler import build_capture_index, dir_to_paths
+from utils.geodesy import geodetic_distance
+
+
 from utils.file_handler import channel_from_file
 
+READ_TAGS = ["EXIF:GPSLatitude", "EXIF:GPSLatitudeRef",
+             "EXIF:GPSLongitude", "EXIF:GPSLongitudeRef",
+             "EXIF:GPSAltitude", "EXIF:GPSAltitudeRef"]
 
-def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir = None, ):
 
+
+def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir: str | None = None, sync_cal: bool = True)-> pd.DataFrame:
+  """RGB gets the PPK position. MS bands get ms_orig - rgb_orig + ppk_rgb
+    (keeps the physical offset between the cameras)."""
   cfg = load_config()
+
   exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
-  bands = cfg.get("sensors", {}).get("bands", "")
-  ms_bands = bands.remove("RGB")
-  rgb_directory = Path(rgb_dir)
-
-  ppk_res_df = pd.read_csv(ppk_res_path)
-  
-  # caps sensitive valid extention 
-  valid_extensions = {".jpg", ".jpeg", ".tif", ".tiff", ".JPG", ".TIF", ".TIFF"}
-  gps_tags_xmp = ["XMP:GPSLatitude","XMP:GPSLongitude","XMP:GPSAltitude"]
-  gps_tags_exif = ["EXIF:GPSLatitude","EXIF:GPSLongitude","EXIF:GPSAltitude"]
-
-  rgb_image_paths = sorted(
-  [str(path) for path in rgb_directory.iterdir() if path.suffix in valid_extensions]
-  )
-  data_dict = {"RGB": rgb_image_paths}
-  channels = ["RGB"]
-  ms_paths_dict = {}
-
-  if ms_dir:
-    ms_directory = Path(ms_dir)
-    
-    ms_image_paths = sorted(
-        [str(path) for path in ms_directory.iterdir() if path.suffix in valid_extensions]
-    )
-    for path in ms_image_paths:
-        channel = channel_from_file(path)
-        if channel not in ms_paths_dict:
-          ms_paths_dict[channel]=[]
-        ms_paths_dict[channel].append(path)
-
-    for channel, paths in ms_paths_dict.items():
-      data_dict[channel] = paths
-      channels.append(channel)
-
-  
-  df_image_paths = pd.DataFrame(data_dict)
-
-  if not rgb_image_paths:
-    print(f"No RGB Images found in {rgb_dir}.")
-    return pd.DataFrame()
-
-  # Start ExifTool once
   kwargs = {"executable": exiftool_path} if exiftool_path else {}
+  
+  # MRK image_id == capture number in the file name
+  ppk = pd.read_csv(ppk_res_path).drop_duplicates("image_id").set_index("image_id")
+  index = build_capture_index([d for d in (rgb_dir, ms_dir) if d])
+  if not index:
+      print("No images found.")
+      return pd.DataFrame()
 
+  rows, no_ppk, no_rgb = [], [], 0
   with exiftool.ExifToolHelper(**kwargs) as et:
-    # Zeilenweise über alle Bildaufnahmen iterieren
-    for idx, row in df_image_paths.iterrows():
-      if idx >= len(ppk_res_df):
-        print(f"Warnung: Mehr Bilder als PPK-Ergebnisse in Zeile {idx}.")
-        break
+    for cap_id, files in sorted(index.items()):
+      if cap_id not in ppk.index:
+        no_ppk.append(cap_id)
+        continue
 
-      # Get PPK-Coordinates for Image
-      ppk_rgb = (
-          ppk_res_df["lat_ppk"].iloc[idx],
-          ppk_res_df["lon_ppk"].iloc[idx],
-          ppk_res_df["height_ppk"].iloc[idx],
-      )
+      new_rgb = tuple(float(ppk.loc[cap_id, c]) for c in ("lat_ppk", "lon_ppk", "height_ppk"))
 
-      # --- A) update RGB-Image ---
-      rgb_path = row.get("RGB")
-      rgb_orig_coords = None
-      
-      if pd.notna(rgb_path):
-        meta_rgb = et.get_metadata(rgb_path)[0]
-        rgb_orig_coords = (
-            meta_rgb.get(gps_tags_xmp[0]),
-            meta_rgb.get(gps_tags_xmp[1]),
-            meta_rgb.get(gps_tags_xmp[2]),
-        )
+      # Read all old coordinates of this capture BEFORE writing anything
+      metas = et.get_tags(list(files.values()), tags=READ_TAGS)
+      old = {ch: _read_coords(m) for ch, m in zip(files, metas)}
+      rgb_old = old.get("D")
 
-        # Write new tags
-        new_tags_rgb = {
-            gps_tags_xmp[0]: ppk_rgb[0],
-            gps_tags_xmp[1]: ppk_rgb[1],
-            gps_tags_xmp[2]: ppk_rgb[2],
-            gps_tags_exif[0]: ppk_rgb[0],
-            gps_tags_exif[1]: ppk_rgb[1],
-            gps_tags_exif[2]: ppk_rgb[2]
-        }
-        et.set_tags(rgb_path, tags=new_tags_rgb, params=["-overwrite_original"])
-
-      # --- B) Update Multispectral-bands ---
-      if ms_dir and rgb_orig_coords and all(v is not None for v in rgb_orig_coords):
-        for channel in channels:
-          if channel == "RGB":
+      for ch, path in files.items():
+        if ch == "D":
+            new = new_rgb
+        elif rgb_old and old[ch]:
+            new = tuple(m - r + p for m, r, p in zip(old[ch], rgb_old, new_rgb))
+        else:
+            no_rgb += 1   # band without RGB reference or without GPS
             continue
-          
-          ms_path = row.get(channel)
-          if pd.notna(ms_path):
-            meta_ms = et.get_metadata(ms_path)[0]
-            ms_orig_coords = (
-                meta_ms.get(gps_tags_xmp[0]),
-                meta_ms.get(gps_tags_xmp[1]),
-                meta_ms.get(gps_tags_xmp[2]),
-            )
+        et.set_tags(path, tags=_gps_tags(*new), params=["-overwrite_original"])
+        if ch == "D" and old[ch]:
+            shift = geodetic_distance(*old[ch][:2], *new[:2], old[ch][2], new[2])
+            rows.append({"capture_id": cap_id, "shift_m": shift,
+                          "dh_m": new[2] - old[ch][2]})
 
-            if all(v is not None for v in ms_orig_coords):
-              # Calculate offset of MS: orig_ms - orig_rgb + ppk_rgb
-              gps_corr_ms = tuple(
-                  x - y + z for x, y, z in zip(ms_orig_coords, rgb_orig_coords, ppk_rgb)
-              )
-              
-              new_tags_ms = {
-                  gps_tags_xmp[0]: gps_corr_ms[0],
-                  gps_tags_xmp[1]: gps_corr_ms[1],
-                  gps_tags_xmp[2]: gps_corr_ms[2],
-                  gps_tags_exif[0]: gps_corr_ms[0],
-                  gps_tags_exif[1]: gps_corr_ms[1],
-                  gps_tags_exif[2]: gps_corr_ms[2],
-              }
-              et.set_tags(ms_path, tags=new_tags_ms, params=["-overwrite_original"])
-
-  print("Alle Geotags erfolgreich aktualisiert und zurückgeschrieben!")
-  return df_image_paths
+    if sync_cal:
+      for d in (rgb_dir, ms_dir):
+          cal = Path(f"{d}_cal") if d else None
+          if cal and cal.is_dir():
+            print(f"[Geotag] {_sync_cal(et, d, cal)} files synced to {cal.name}")
+    
+    df = pd.DataFrame(rows)
+    if no_ppk:
+        print(f"[Geotag] Warning: {len(no_ppk)} captures without PPK row, e.g. {no_ppk[:5]}")
+    if no_rgb:
+        print(f"[Geotag] Warning: {no_rgb} MS files skipped (no RGB reference in same capture)")
+    if not df.empty:
+        print(f"[Geotag] RGB shift to PPK: mean {df.shift_m.mean():.3f} m, max {df.shift_m.max():.3f} m, "
+              f"mean height diff {df.dh_m.mean():+.3f} m")
+    return df
 
 
+
+def _read_coords(meta: dict):
+  """Signed (lat, lon, alt) from EXIF tags, or None if incomplete."""
+  lat, lon, alt = (meta.get("EXIF:GPSLatitude"), meta.get("EXIF:GPSLongitude"),
+                    meta.get("EXIF:GPSAltitude"))
+  if lat is None or lon is None or alt is None:
+      return None
+  lat = float(lat) * (-1 if meta.get("EXIF:GPSLatitudeRef") == "S" else 1)
+  lon = float(lon) * (-1 if meta.get("EXIF:GPSLongitudeRef") == "W" else 1)
+  alt = float(alt) * (-1 if meta.get("EXIF:GPSAltitudeRef") in (1, "1") else 1)
+  return lat, lon, alt
+
+
+def _gps_tags(lat: float, lon: float, alt: float) -> dict:
+  return {
+      "EXIF:GPSLatitude": abs(lat), "EXIF:GPSLatitudeRef": "N" if lat >= 0 else "S",
+      "EXIF:GPSLongitude": abs(lon), "EXIF:GPSLongitudeRef": "E" if lon >= 0 else "W",
+      "EXIF:GPSAltitude": abs(alt), "EXIF:GPSAltitudeRef": 0 if alt >= 0 else 1,
+      "XMP:GPSLatitude": lat, "XMP:GPSLongitude": lon, "XMP:AbsoluteAltitude": alt,
+  }
+
+
+def _sync_cal(et, src_dir: str, cal_dir: Path) -> int:
+    """Copy the (already updated) GPS tags from the originals to the _cal copies."""
+    n = 0
+    for p in dir_to_paths(str(cal_dir)):
+        src = Path(src_dir) / p.name
+        if src.is_file():
+            et.execute("-TagsFromFile", str(src), "-gps:all",
+                       "-xmp:GPSLatitude", "-xmp:GPSLongitude", "-xmp:AbsoluteAltitude",
+                       "-overwrite_original", str(p))
+            n += 1
+    return n
 

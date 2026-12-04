@@ -50,6 +50,16 @@ def docker_available_ram_gb() -> float | None:
         return None
 
 
+def docker_available_cpus() -> int | None:
+    """CPUs the Docker VM actually has (limited by .wslconfig)."""
+    try:
+        r = subprocess.run(["docker", "info", "--format", "{{.NCPU}}"],
+                           capture_output=True, text=True, timeout=10, check=True)
+        return int(r.stdout.strip())
+    except Exception:
+        return None
+    
+
 def system_ram_gb() -> float:
     return psutil.virtual_memory().total / 1024**3
 
@@ -116,12 +126,19 @@ def _params_from_config() -> dict:
     """Build start/stop parameters from the odm config block."""
     cfg = get_config_odm()
     out_dir = load_config().get("paths", {}).get("out_dir")
-    # mem_gb None = derive from the RAM the Docker VM actually has
-    mem = cfg["mem_gb"] or recommended_mem_gb(docker_available_ram_gb())
+
+    docker_ram = docker_available_ram_gb()
+    docker_cpus = docker_available_cpus() or os.cpu_count() or 2
+    mem = cfg["mem_gb"] or recommended_mem_gb(docker_ram)
+    if docker_ram:
+        mem = min(int(mem), max(1, int(docker_ram * 0.9)))
+    cpus = max(1, min(int(cfg["cpus"]), docker_cpus))
+
+    
     return {
         "port": int(cfg["port"]),
         "mem_gb": int(mem),
-        "cpus": int(cfg["cpus"]),
+        "cpus": int(cpus),
         # Keep ODM task data next to the rest of the project
         "data_dir": str(Path(out_dir) / "odm_data") if out_dir else None,
         "tag": cfg["image_tag"],

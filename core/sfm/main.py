@@ -11,9 +11,11 @@ from pyodm import Node
 from pyodm.exceptions import NodeConnectionError, NodeResponseError
 import json
 import time
+import core.sfm.odm_service as odm_service
 from config.handler import get_config_odm, ODM_PRESETS
 from utils.file_handler import collect_images, count_images_per_channel
 from config.sensors import resolve_channels, get_channels
+
 
 
 RESULT_FILES = {
@@ -139,6 +141,13 @@ def start_task(
     if not images:
         raise ValueError(f"No images found for channels {sorted(channels)}.")
 
+    # NodeODM stores files by name only: duplicates would silently overwrite each other
+    names = [Path(p).name for p in images]
+    if len(names) != len(set(names)):
+        seen: set[str] = set()
+        dupes = sorted({n for n in names if n in seen or seen.add(n)})
+        raise ValueError(f"{len(dupes)} duplicate file names across folders, e.g. {dupes[0]}")
+    
     if gcp_file:
     # NodeODM picks up the GCP file by its name
         if Path(gcp_file).name != "gcp_list.txt":
@@ -174,6 +183,8 @@ def start_task(
         "started_unix": started,
         "source_dirs": dirs,
         "gcp_file": gcp_file,
+        "resources": {"docker_ram_gb": odm_service.docker_available_ram_gb(),
+                      "docker_cpus": odm_service.docker_available_cpus()},
     }
     with open(run_path / "run_info.json", "w", encoding="utf-8") as f:
         json.dump(run_info, f, indent=2)

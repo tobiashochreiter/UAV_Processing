@@ -1,20 +1,19 @@
 paths:
   project_root: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing
-  raw_data_dir: data/raw
-  out_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images
+  out_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Test_images_copy
   last_obs_file: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK\DJI_202608261030_020_Doesen-M3multispectral02_PPKOBS.obs
-  last_pos_file: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK\DJI_202608261030_020_Doesen-M3multispectral02_PPKOBS_ppk.pos
+  last_pos_file: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Test_images_copy\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK\DJI_202608261030_020_Doesen-M3multispectral02_PPKOBS_ppk.pos
   exiftool_path: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing\bin\exiftool\exiftool.exe
   rtklib_path: C:\Users\tobia\Desktop\Uni\Masterarbeit\UAV_Processing\bin\rtklib\rnx2rtkp.exe
   missions:
     Doesen-M3multispectral02:
       flights:
         DJI_202608261030_020_Doesen-M3multispectral02:
-          rtk_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK
-          rgb_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RGB
-          ms_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS
+          rtk_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Test_images_copy\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RTK
+          rgb_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Test_images_copy\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RGB
+          ms_dir: C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Test_images_copy\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS
           panels:
-          - C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021
+          - C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Test_images_copy\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021
 sensors:
   default_sensor: DJI_M3M
   bands:

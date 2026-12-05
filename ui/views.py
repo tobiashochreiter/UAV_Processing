@@ -128,7 +128,7 @@ def render_precheck_tab():
 
 def render_ppk_tab():
     """Renders the PPK processing tab with configuration options and explorer file selection."""
-    st.header("2. Pipeline Processing & PPK")
+    st.header("2. PPK & Geotagging")
     st.write("Perform precise GNSS post-processing (PPK) for your UAV flight data using RTKLIB.")
 
     cfg = load_config()
@@ -297,30 +297,28 @@ def render_ppk_tab():
                         base_coords=base_coords,
                         staff_height_offset=staff_height_offset
                     )
+                    st.session_state["pos_file"] = str(pos_result)
                     st.success(f"PPK successfully completed! Result file:\n`{pos_result}`")
                 except Exception as ex:
                     st.error(f"Error during processing: {ex}")
         else:
             st.warning("Please provide paths for Rover OBS, Navigation, and Base OBS files.")
 
-    st.session_state["pos_file"] = str(pos_result)
+
+    col_opt1, col_opt2 = st.columns(2)
+    
+    with col_opt1:
+        if st.button("📁 Browse POS File", key="btn_pos"):
+            file_path = open_file_dialog()
+            if file_path:
+                st.session_state["pos_file"] = file_path
+                st.rerun()
+        pos_input = st.text_input("POS File", key="pos_file")
 
 
-    with st.expander("⚙️ Change POS and MRK files"):
-        col_opt1, col_opt2 = st.columns(2)
-        
-        with col_opt1:
-            if st.button("📁 Browse POS File", key="btn_pos"):
-                file_path = open_file_dialog()
-                if file_path:
-                    st.session_state["pos_file"] = file_path
-                    st.rerun()
-            pos_input = st.text_input("POS File", key="pos_file")
-
-
-            interp_options = {"Linear": 'linear', "cubic": 'cubic', "Nearest": 'nearest'}
-            interp_label = st.selectbox("Interpolation Mode", list(interp_options.keys()), index=0)
-            interp_mode = interp_options[interp_label]
+        interp_options = {"Linear": 'linear', "cubic": 'cubic', "Nearest": 'nearest'}
+        interp_label = st.selectbox("Interpolation Mode", list(interp_options.keys()), index=0)
+        interp_mode = interp_options[interp_label]
 
         with col_opt2:
 
@@ -337,14 +335,15 @@ def render_ppk_tab():
             with st.spinner("Interpolating MRK file..."):
                 try:
                     res =interpolate_ppk_to_mrk(pos_file_path=pos_input,mrk_file_path=mrk_input, interp_mode=interp_mode)
-                    ppk_path = res[0]
+                    ppk_path = str(res[0])
+                    st.session_state["ppk_file"] = ppk_path
                     st.success(f"Interpolation successfully completed! Saved to: {res[0]} \n Mean Correction: {res[1]:.6f}, Std Dev: {res[2]:.6f}")
                 except Exception as ex:
                     st.error(f"Error during processing: {ex}")
         else:
             st.warning("Please provide paths for POS and MRK files.")
 
-    st.session_state["ppk_file"] = str(res[0])
+    
     
     col1, col2, col3 = st.columns(3)
     with col1:

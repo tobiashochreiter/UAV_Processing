@@ -3,6 +3,7 @@ Ordner- und Dateiverwaltung
 """
 import os
 import re
+import json
 from pathlib import Path
 from collections import Counter
 
@@ -74,6 +75,25 @@ def build_capture_index(dirs: list[str]) -> dict[int, dict[str, str]]:
             channel = channel_from_file(str(path))
             if m and channel:
                 index.setdefault(int(m.group(1)), {})[channel] = str(path)
+    return index
+
+
+def load_or_build_index(dirs: list[str], cache_file: str) -> dict[int, dict[str, str]]:
+    """Index of capture id -> {channel: path}, cached as JSON.
+    The cache is rebuilt when the file count of any folder changed."""
+    dirs = [d for d in dirs if d and Path(d).is_dir()]
+    counts = {d: len(dir_to_paths(d)) for d in dirs}   # cheap validation
+    cache = Path(cache_file)
+    if cache.is_file():
+        try:
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            if data.get("counts") == counts:
+                return {int(k): v for k, v in data["index"].items()}
+        except Exception:
+            pass   # corrupt cache: rebuild
+    index = build_capture_index(dirs)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps({"counts": counts, "index": index}), encoding="utf-8")
     return index
 
 

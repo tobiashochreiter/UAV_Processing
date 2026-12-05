@@ -86,10 +86,25 @@ if __name__ == "__main__":
         panel_exposure_time = metadata_panel.get("XMP:ExposureTime")
         print(f"Irradiance:\n[IMG]:   {img_irradiance}\n[PANEL]: {panel_irradiance}")
         print(f"Exposure Time:\n[IMG]:   {img_exposure_time}\n[PANEL]: {panel_exposure_time}")"""
-    img_org=r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
-    img_cal=r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS_cal\DJI_20260826103450_0001_MS_G.TIF"
-    with exiftool.ExifToolHelper(**kwargs) as et:
+    #img_org=r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
+    #img_cal=r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS_cal\DJI_20260826103450_0001_MS_G.TIF"
+    """with exiftool.ExifToolHelper(**kwargs) as et:
         metadata_org = et.get_metadata(img_org)[0]
         metadata_cal = et.get_metadata(img_cal)[0]
-    print(f"---ORIGINAL---\n{metadata_org}\n---CALIBRATED---\n{metadata_cal}")
+    print(f"---ORIGINAL---\n{metadata_org}\n---CALIBRATED---\n{metadata_cal}")"""
+
+
+    import numpy as np, exiftool
+    from core.radiometry.vignetting import *
+    import core.radiometry.vignetting as v
+
+    path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS_cal\DJI_20260826103532_0022_MS_G.TIF"
+    with exiftool.ExifToolHelper(executable=r".\bin\exiftool\exiftool.exe") as et:
+        meta = et.get_tags(path, VIGNETTE_TAGS + ["XMP:BlackLevel"])[0]
+    vig = read_vignetting(meta)
+    img = np.clip(cv2.imread(path, -1).astype(np.float32) - float(meta["XMP:BlackLevel"]), 0, None)
+
+    print("raw      ", np.round(radial_profile(img, vig[1])))
+    for mode in ("multiply", "divide"):
+        print(mode.ljust(9), np.round(radial_profile(apply_vignetting(img, vig, mode), vig[1])))
 

@@ -13,6 +13,7 @@ import exiftool
 from utils.file_handler import channel_from_file, dir_to_paths
 from config.handler import load_config
 from core.radiometry.panel_detector import detect_reflectance_panel
+from core.radiometry.vignetting import VIGNETTE_TAGS, read_vignetting, apply_vignetting
 
 """
 Modul 3: Radiometric Calibration
@@ -25,7 +26,7 @@ REFLECTANCE_SCALE = 65535.0   # output: uint16, 1.0 reflectance = 65535
 cfg = load_config()
 exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
 
-def extract_panel_values(image_path: str, black_level: float = 0.0):
+def extract_panel_values(image_path: str, black_level: float = 0.0, vig = None):
     """
     1. Detect panel
     2. Cut the area of the panel
@@ -52,18 +53,13 @@ def extract_panel_values(image_path: str, black_level: float = 0.0):
     # 2. Das schräge Viereck (pts_pan) mit Weiß (255) in die Maske "zeichnen" (füllen)
     cv2.fillPoly(mask, [panel_pts.astype(np.int32)], 255)
     
-    # 3. cv2.mean berechnet automatisch den Durchschnitt aller Pixel, 
-    # die innerhalb der weißen Maske liegen!
-    # Gibt bei BGR-Bildern ein Tupel zurück: (Mean_Blue, Mean_Green, Mean_Red, 0)
-    mean_gray = cv2.mean(img, mask=mask)[0]
-
-    #gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    #mean_gray = cv2.mean(gray, mask=mask)[0]
     _,max_sensor_val = _get_img_datatype(img, messages=True)
     
     #reference_reflectance = mean_gray/max_sensor_val
-
-    reference_reflectance = max(mean_gray - black_level, 0.0) / (max_sensor_val - black_level)
+    dn = np.clip(img.astype(np.float32) - black_level, 0, None)
+    dn = apply_vignetting(dn, vig)
+    mean_dn = cv2.mean(dn, mask=mask)[0]
+    reference_reflectance = mean_dn / (max_sensor_val - black_level)
     print(f"[Radiometry] Reflectance value of calibration image: {reference_reflectance}")
    
     return reference_reflectance
@@ -93,6 +89,8 @@ def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 
 
             metadata = et.get_metadata(path)[0]
             raw_irradiance = metadata.get("XMP:Irradiance")
+            black_level = float(metadata.get("XMP:BlackLevel") or 0.0)
+            vig = read_vignetting(metadata)
       
             
             # Sicher in float umwandeln (falls als str oder None geliefert)
@@ -101,7 +99,7 @@ def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 
             except (ValueError, TypeError):
                 irradiance = None
 
-            panel_value = extract_panel_values(path_str)
+            panel_value = extract_panel_values(path_str,black_level=black_level,vig=vig)
             if panel_value is None:
                 continue
 
@@ -216,14 +214,17 @@ def apply_radiometric_correction(
 
     kwargs = {"executable": exiftool_path} if exiftool_path else {}
     with exiftool.ExifToolHelper(**kwargs) as et:
+        
+        cal_df = add_tags_to_df(cal_df,"XMP:BlackLevel",et)
+        if "BlackLevel" not in cal_df.columns:
+            cal_df["BlackLevel"] = 0.0
+        cal_df["BlackLevel"] = cal_df["BlackLevel"].fillna(0.0)
+
         if sun_sensor:
             print("[Radiometry] Get Image Irradiance")    
 
-            tags = et.get_tags(cal_df["SourceFile"].tolist(), tags=["XMP:Irradiance"])
-            irr_df = pd.DataFrame(tags)
-            irr_df["FileName"] = irr_df["SourceFile"].apply(lambda x: Path(x).name)
-            cal_df = cal_df.merge(irr_df[["FileName", "XMP:Irradiance"]], on="FileName", how="left")
-            cal_df["Irradiance"] = pd.to_numeric(cal_df["XMP:Irradiance"], errors="coerce")
+            cal_df = add_tags_to_df(cal_df,"XMP:Irradiance",et)
+
             cal_df["MedianIrr"] = cal_df.groupby("Channel")["Irradiance"].transform("median")
 
             ratio = (cal_df.groupby("Channel")["PanelIrradiance"].first()
@@ -245,7 +246,7 @@ def apply_radiometric_correction(
 
         print("[Radiometry] Apply and save")
         for row in todo.itertuples():
-            _calibrate_and_save_image(row.SourceFile, row.Calibration, row.CopyDir, et)
+            _calibrate_and_save_image(row.SourceFile, row.Calibration, row.CopyDir, et, black_level=row.BlackLevel)
 
     return cal_df
 
@@ -256,8 +257,12 @@ def _calibrate_and_save_image(path, calibration, save_path, et, black_level = 0.
     if img is None or calibration is None or np.isnan(calibration):
         return None
 
+    meta = et.get_tags(path, VIGNETTE_TAGS)[0]
+    vig = read_vignetting(meta)  
+
     _, max_val = _get_img_datatype(img)
     dn = np.clip(img.astype(np.float32) - black_level, 0, None)
+    dn = apply_vignetting(dn,vig)
     refl = dn / (max_val - black_level) * calibration
     out = (np.clip(refl, 0, 1.0) * REFLECTANCE_SCALE).astype(np.uint16)
     cv2.imwrite(str(save_path), out)
@@ -282,8 +287,35 @@ def _copy_metadata(src: str, dst: str, et):
     try:
         et.execute("-overwrite_original", f"-xmp<={tmp_path}", dst)
     finally:
-        os.remove(tmp_path)        
+        os.remove(tmp_path)      
+    et.execute("-overwrite_original", "-XMP:BlackLevel=0", "-XMP:BlackCurrent=0", "-XMP:IsNormalized=1", dst)
 
+
+def add_tags_to_df(df: pd.DataFrame ,tags: str|list, et):
+    if df.empty or not tags:
+        return df
+    if isinstance(tags, str): tags = [tags]
+
+    tags = et.get_tags(df["SourceFile"].tolist(), tags=tags)
+    tag_df = pd.DataFrame(tags)
+    if tag_df.empty:
+        return df
+
+    result = et.get_tags(df["SourceFile"].tolist(), tags=tags)
+    tag_df = pd.DataFrame(result)
+    if tag_df.empty:
+        return df
+
+    tag_df["FileName"] = tag_df["SourceFile"].apply(lambda x: Path(x).name)
+    rename_dict = {t: t.split(":")[-1] for t in tags if t in tag_df.columns}
+    tag_df = tag_df.rename(columns=rename_dict)
+    clean_tags = list(rename_dict.values())
+    if not clean_tags:
+        return df
+    df = df.merge(tag_df[["FileName"] + clean_tags], on="FileName", how="left")
+    for tag in clean_tags:
+        df[tag] = pd.to_numeric(df[tag], errors="coerce")
+    return df
 
 def _get_img_datatype(img,messages=False):
     img_dtype = img.dtype

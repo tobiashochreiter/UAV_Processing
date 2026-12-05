@@ -5,7 +5,7 @@ import exiftool
 import pandas as pd
 
 from config.handler import load_config
-from utils.file_handler import build_capture_index, dir_to_paths
+from utils.file_handler import load_or_build_index, dir_to_paths
 from utils.geodesy import geodetic_distance
 
 
@@ -27,7 +27,7 @@ def update_geotags(rgb_dir: str, ppk_res_path: str , ms_dir: str | None = None, 
   
   # MRK image_id == capture number in the file name
   ppk = pd.read_csv(ppk_res_path).drop_duplicates("image_id").set_index("image_id")
-  index = build_capture_index([d for d in (rgb_dir, ms_dir) if d])
+  index = load_or_build_index([rgb_dir, ms_dir], str(Path(rgb_dir).parent / "_index.json"))
   if not index:
       print("No images found.")
       return pd.DataFrame()

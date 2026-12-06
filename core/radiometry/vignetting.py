@@ -47,7 +47,9 @@ def apply_vignetting(dn: np.ndarray, vig, mode: str = VIGNETTE_MODE) -> np.ndarr
 def radial_profile(img: np.ndarray, center, bins: int = 12) -> list[float]:
     """Mean value per radial ring: use it to check the correction on a homogeneous image."""
     h, w = img.shape[:2]
+    cx, cy = center
     y, x = np.mgrid[0:h, 0:w]
-    r = np.hypot(x - center[0], y - center[1])
-    edges = np.linspace(0, r.max(), bins + 1)
+    r_max = min(cx, cy, w - 1 - cx, h - 1 - cy)
+    r = np.hypot(x - cx, y - cy)
+    edges = np.linspace(0, r_max, bins + 1)
     return [float(img[(r >= a) & (r < b)].mean()) for a, b in zip(edges[:-1], edges[1:])]

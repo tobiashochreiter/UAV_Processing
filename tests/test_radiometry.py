@@ -4,12 +4,20 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 from core.radiometry.main import detect_reflectance_panel
 from config.handler import load_config
+import numpy as np, exiftool
+from core.radiometry.vignetting import *
+import exiftool
 
-def plot_panel_pos(image_path: str, refl_panel: dict):
+cfg = load_config() 
+exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
+kwargs = {"executable": exiftool_path} if exiftool_path else {}
+
+def plot_panel_pos(image_path: str):
     """
     Plottet das Originalbild mit markierter Reflexionstafel. 
     Skaliert das Anzeigefenster automatisch, falls das Bild zu groß für den Bildschirm ist.
     """
+    refl_panel =  detect_reflectance_panel(image_path)
     if not refl_panel:
         print(f"[Plot] Keine Panel-Daten zum Plotten vorhanden für {image_path}")
         return
@@ -54,26 +62,33 @@ def plot_panel_pos(image_path: str, refl_panel: dict):
     cv2.waitKey(0)
     cv2.destroyAllWindows()
 
+def check_vignetting(path):
+    with exiftool.ExifToolHelper(executable=r".\bin\exiftool\exiftool.exe") as et:
+        meta = et.get_tags(path, VIGNETTE_TAGS + ["XMP:BlackLevel"])[0]
+    vig = read_vignetting(meta)
+    img = np.clip(cv2.imread(path, -1).astype(np.float32) - float(meta["XMP:BlackLevel"]), 0, None)
+
+    print("raw      ", np.round(radial_profile(img, vig[1])))
+    for mode in ("multiply", "divide"):
+        print(mode.ljust(9), np.round(radial_profile(apply_vignetting(img, vig, mode), vig[1])))
 
 #path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105724_0001_D.JPG"
-#test_panel = detect_reflectance_panel(path)
-
-#print(test_panel)
-
-#import cv2
-#from pathlib import Path
-
 #plot_panel_pos(path,test_panel)
 
 if __name__ == "__main__":
-    import exiftool
 
-    cfg = load_config() 
-    exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
-    kwargs = {"executable": exiftool_path} if exiftool_path else {}
+    vig_path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS_cal\DJI_20260826103532_0022_MS_NIR.TIF"
+    #check_vignetting(vig_path)
+    with exiftool.ExifToolHelper(executable=r".\bin\exiftool\exiftool.exe") as et:
+        meta = et.get_tags(vig_path, VIGNETTE_TAGS)[0]
+    print(meta["XMP:VignettingPolynomial"], type(meta["XMP:VignettingPolynomial"]))
+    print(read_vignetting(meta))
 
     #test_img = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
     #test_panel = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105727_0002_MS_G.TIF"
+    
+    
+    
     """img_path = Path(test_img)
     panel_path = Path(test_panel)
 
@@ -94,17 +109,7 @@ if __name__ == "__main__":
     print(f"---ORIGINAL---\n{metadata_org}\n---CALIBRATED---\n{metadata_cal}")"""
 
 
-    import numpy as np, exiftool
-    from core.radiometry.vignetting import *
-    import core.radiometry.vignetting as v
+ 
 
-    path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS_cal\DJI_20260826103532_0022_MS_G.TIF"
-    with exiftool.ExifToolHelper(executable=r".\bin\exiftool\exiftool.exe") as et:
-        meta = et.get_tags(path, VIGNETTE_TAGS + ["XMP:BlackLevel"])[0]
-    vig = read_vignetting(meta)
-    img = np.clip(cv2.imread(path, -1).astype(np.float32) - float(meta["XMP:BlackLevel"]), 0, None)
 
-    print("raw      ", np.round(radial_profile(img, vig[1])))
-    for mode in ("multiply", "divide"):
-        print(mode.ljust(9), np.round(radial_profile(apply_vignetting(img, vig, mode), vig[1])))
 

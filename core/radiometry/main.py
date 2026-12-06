@@ -65,7 +65,7 @@ def extract_panel_values(image_path: str, black_level: float = 0.0, vig = None):
     return reference_reflectance
 
 
-def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 0.75):
+def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 0.75, vig = None):
     panel_value_dict = {}
     channel_count = {}
     reflectance = {}
@@ -90,7 +90,8 @@ def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 
             metadata = et.get_metadata(path)[0]
             raw_irradiance = metadata.get("XMP:Irradiance")
             black_level = float(metadata.get("XMP:BlackLevel") or 0.0)
-            vig = read_vignetting(metadata)
+            if vig: vignetting = read_vignetting(metadata) 
+            else: vignetting = None
       
             
             # Sicher in float umwandeln (falls als str oder None geliefert)
@@ -99,7 +100,7 @@ def get_panel_corrections(panel_dir: str, reflectance_dir=None, fallback_refl = 
             except (ValueError, TypeError):
                 irradiance = None
 
-            panel_value = extract_panel_values(path_str,black_level=black_level,vig=vig)
+            panel_value = extract_panel_values(path_str,black_level=black_level,vig=vignetting)
             if panel_value is None:
                 continue
 
@@ -251,18 +252,20 @@ def apply_radiometric_correction(
     return cal_df
 
 
-def _calibrate_and_save_image(path, calibration, save_path, et, black_level = 0.0):
+def _calibrate_and_save_image(path, calibration, save_path, et, black_level = 0.0, vig = None):
     """Convert DN to scaled reflectance (uint16) and restore the original metadata."""
     img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if img is None or calibration is None or np.isnan(calibration):
         return None
 
-    meta = et.get_tags(path, VIGNETTE_TAGS)[0]
-    vig = read_vignetting(meta)  
+    if vig: 
+        meta = et.get_tags(path, VIGNETTE_TAGS)[0]
+        vignetting = read_vignetting(meta)
+    else: vignetting = None
 
     _, max_val = _get_img_datatype(img)
     dn = np.clip(img.astype(np.float32) - black_level, 0, None)
-    dn = apply_vignetting(dn,vig)
+    dn = apply_vignetting(dn,vignetting)
     refl = dn / (max_val - black_level) * calibration
     out = (np.clip(refl, 0, 1.0) * REFLECTANCE_SCALE).astype(np.uint16)
     cv2.imwrite(str(save_path), out)

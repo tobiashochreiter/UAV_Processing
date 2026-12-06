@@ -439,7 +439,7 @@ def render_radiometry_tab():
                         panel_dirs = flight_paths.get("panels",[])
 
         with col_set_mission[1]:
-            copy = st.checkbox("Save results as copy", value=True)
+            #copy = st.checkbox("Save results as copy", value=True)
             sun_sensor = st.checkbox("Use sun sensor", value=True)
             calibrate_rgb = st.checkbox("Also calibrate RGB (JPG, not physical reflectance)", value=False)
 

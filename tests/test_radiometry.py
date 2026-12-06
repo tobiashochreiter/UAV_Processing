@@ -7,6 +7,8 @@ from config.handler import load_config
 import numpy as np, exiftool
 from core.radiometry.vignetting import *
 import exiftool
+from core.radiometry.main import REFLECTANCE_SCALE
+from utils.file_handler import channel_from_file, dir_to_paths
 
 cfg = load_config() 
 exiftool_path = cfg.get("paths", {}).get("exiftool_path", "")
@@ -62,6 +64,53 @@ def plot_panel_pos(image_path: str):
     cv2.waitKey(0)
     cv2.destroyAllWindows()
 
+
+
+KEEP_TAGS = ["XMP:BandName", "XMP:CaptureUUID", "XMP:CentralWavelength",
+             "XMP:RigCameraIndex", "EXIF:GPSLatitude"]
+
+
+def check_pair(orig: str, cal: str, et, expected_refl: float = 0.75, panel: bool = False):
+    """Compare an original image with its calibrated copy and print the results."""
+    ch = channel_from_file(orig)
+    print(f"\n=== {ch}: {orig.split('/')[-1].split(chr(92))[-1]} ===")
+
+    # 1) metadata preserved
+    mo, mc = et.get_tags(orig, KEEP_TAGS)[0], et.get_tags(cal, KEEP_TAGS)[0]
+    for t in KEEP_TAGS:
+        ok = mo.get(t) == mc.get(t) if "GPS" not in t else abs(float(mo[t]) - float(mc[t])) < 1e-6
+        print(f"  {'OK ' if ok else 'FAIL'} {t}: {mo.get(t)} -> {mc.get(t)}")
+    m = et.get_tags(cal, ["XMP:BlackLevel", "XMP:IsNormalized"])[0]
+    print(f"  BlackLevel={m.get('XMP:BlackLevel')} (want 0), IsNormalized={m.get('XMP:IsNormalized')} (want 1)")
+
+    # 2) dtype and range
+    img_o = cv2.imread(orig, cv2.IMREAD_UNCHANGED)
+    img_c = cv2.imread(cal, cv2.IMREAD_UNCHANGED)
+    print(f"  dtype {img_c.dtype} (want uint16), shape equal: {img_o.shape == img_c.shape}")
+    print(f"  orig  min/p1/median/p99/max: {np.percentile(img_o, [0, 1, 50, 99, 100]).astype(int)}")
+    print(f"  cal   min/p1/median/p99/max: {np.percentile(img_c, [0, 1, 50, 99, 100]).astype(int)}")
+    sat = float((img_c >= 65535).mean()) * 100
+    print(f"  saturated pixels in cal: {sat:.3f} % (should be small)")
+
+    # 3) panel reflectance in the calibrated image (only for panel images)
+    if panel:
+        det = detect_reflectance_panel(cal)
+        if det is None:
+            print("  panel not detected in calibrated image")
+            return
+        mask = np.zeros(img_c.shape[:2], np.uint8)
+        cv2.fillPoly(mask, [det[0].astype(np.int32)], 255)
+        refl = cv2.mean(img_c, mask=mask)[0] / REFLECTANCE_SCALE
+        print(f"  panel reflectance: {refl:.3f} (expected about {expected_refl})")
+
+def run_rad_check(orig_dir: str, cal_dir: str, panel: bool = False, n: int = 4):
+    """Check the first n image pairs of a folder."""
+    with exiftool.ExifToolHelper(**kwargs) as et:
+        for p in dir_to_paths(orig_dir)[:n]:
+            c = str(Path(cal_dir) / p.name)
+            check_pair(str(p), c, et, panel=panel)
+
+
 def check_vignetting(path):
     with exiftool.ExifToolHelper(executable=r".\bin\exiftool\exiftool.exe") as et:
         meta = et.get_tags(path, VIGNETTE_TAGS + ["XMP:BlackLevel"])[0]
@@ -79,15 +128,15 @@ if __name__ == "__main__":
 
     vig_path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS_cal\DJI_20260826103532_0022_MS_NIR.TIF"
     #check_vignetting(vig_path)
-    with exiftool.ExifToolHelper(executable=r".\bin\exiftool\exiftool.exe") as et:
-        meta = et.get_tags(vig_path, VIGNETTE_TAGS)[0]
-    print(meta["XMP:VignettingPolynomial"], type(meta["XMP:VignettingPolynomial"]))
-    print(read_vignetting(meta))
+    #with exiftool.ExifToolHelper(executable=r".\bin\exiftool\exiftool.exe") as et:
+        #meta = et.get_tags(vig_path, VIGNETTE_TAGS)[0]
+    #print(meta["XMP:VignettingPolynomial"], type(meta["XMP:VignettingPolynomial"]))
+    #print(read_vignetting(meta))
 
     #test_img = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
     #test_panel = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105727_0002_MS_G.TIF"
-    
-    
+    flight_dir = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02"
+    run_rad_check(f"{flight_dir}/MS", f"{flight_dir}/MS_cal")
     
     """img_path = Path(test_img)
     panel_path = Path(test_panel)

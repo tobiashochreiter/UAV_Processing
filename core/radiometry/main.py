@@ -299,11 +299,6 @@ def add_tags_to_df(df: pd.DataFrame ,tags: str|list, et):
         return df
     if isinstance(tags, str): tags = [tags]
 
-    tags = et.get_tags(df["SourceFile"].tolist(), tags=tags)
-    tag_df = pd.DataFrame(tags)
-    if tag_df.empty:
-        return df
-
     result = et.get_tags(df["SourceFile"].tolist(), tags=tags)
     tag_df = pd.DataFrame(result)
     if tag_df.empty:

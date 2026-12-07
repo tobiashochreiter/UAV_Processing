@@ -254,6 +254,7 @@ def apply_radiometric_correction(
 
 def _calibrate_and_save_image(path, calibration, save_path, et, black_level = 0.0, vig = None):
     """Convert DN to scaled reflectance (uint16) and restore the original metadata."""
+    
     img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if img is None or calibration is None or np.isnan(calibration):
         return None
@@ -268,31 +269,38 @@ def _calibrate_and_save_image(path, calibration, save_path, et, black_level = 0.
     dn = apply_vignetting(dn,vignetting)
     refl = dn / (max_val - black_level) * calibration
     out = (np.clip(refl, 0, 1.0) * REFLECTANCE_SCALE).astype(np.uint16)
+
     cv2.imwrite(str(save_path), out)
 
     _copy_metadata(path, str(save_path), et)  
 
 
-def _copy_metadata(src: str, dst: str, et):
-    """cv2.imwrite drops EXIF/XMP. Copy EXIF tags, then the complete XMP packet
-    (DJI band/rig/irradiance tags live in namespaces ExifTool cannot copy tag by tag)."""
-    # 1) EXIF (GPS, exposure, ...)
-    et.execute("-TagsFromFile", src, "-exif:all", "-overwrite_original", dst)
-
-    # 2) XMP packet as a whole block
-    xmp_bytes = et.execute("-xmp", "-b", src, raw_bytes=True)
-    if not xmp_bytes:
-        print(f"[Radiometry] Warning: no XMP found in {src}")
-        return
-    with tempfile.NamedTemporaryFile(suffix=".xmp", delete=False) as tmp:
-        tmp.write(xmp_bytes)
-        tmp_path = tmp.name
+def _et(et, label, *args):
+    """Run one ExifTool command, print label and ExifTool's own message on failure."""
     try:
-        et.execute("-overwrite_original", f"-xmp<={tmp_path}", dst)
-    finally:
-        os.remove(tmp_path)      
-    et.execute("-overwrite_original", "-XMP:BlackLevel=0", "-XMP:BlackCurrent=0", "-XMP:IsNormalized=1", dst)
+        return et.execute(*args)
+    except Exception as ex:
+        print(f"[Radiometry] ExifTool step '{label}' failed: {ex}")
+        for attr in ("stdout", "stderr"):
+            val = getattr(ex, attr, None)
+            if val:
+                print(f"   {attr}: {val}")
+        return None
 
+def _copy_metadata(src: str, dst: str, et):
+    """cv2.imwrite drops EXIF/XMP: copy EXIF, then the complete XMP packet."""
+    _et(et, "exif", "-TagsFromFile", src, "-exif:all", "-overwrite_original", dst)
+
+    # XMP packet: let ExifTool write the sidecar file itself (no bytes handling in Python)
+    xmp_path = str(Path(dst).with_name(Path(dst).stem + "_tmp.xmp")).replace("\\", "/")
+    _et(et, "xmp-extract", "-o", xmp_path, "-xmp", src)
+    if Path(xmp_path).is_file():
+        _et(et, "xmp-write", "-overwrite_original", f"-xmp<={xmp_path}", dst)
+        os.remove(xmp_path)
+    else:
+        print(f"[Radiometry] No XMP packet extracted from {src}")
+
+    #_et(et, "-overwrite_original", "-XMP:BlackLevel=0", "-XMP:BlackCurrent=0", "-XMP:IsNormalized=1", dst)
 
 def add_tags_to_df(df: pd.DataFrame ,tags: str|list, et):
     if df.empty or not tags:

@@ -7,7 +7,7 @@ from config.handler import load_config
 import numpy as np, exiftool
 from core.radiometry.vignetting import *
 import exiftool
-from core.radiometry.main import REFLECTANCE_SCALE
+from core.radiometry.main import REFLECTANCE_SCALE, apply_radiometric_correction
 from utils.file_handler import channel_from_file, dir_to_paths
 
 cfg = load_config() 
@@ -106,8 +106,8 @@ def check_pair(orig: str, cal: str, et, expected_refl: float = 0.75, panel: bool
 def run_rad_check(orig_dir: str, cal_dir: str, panel: bool = False, n: int = 4):
     """Check the first n image pairs of a folder."""
     with exiftool.ExifToolHelper(**kwargs) as et:
-        for p in dir_to_paths(orig_dir)[:n]:
-            c = str(Path(cal_dir) / p.name)
+        for c in dir_to_paths(cal_dir)[:n]:
+            p = str(Path(orig_dir) / c.name)
             check_pair(str(p), c, et, panel=panel)
 
 
@@ -135,8 +135,13 @@ if __name__ == "__main__":
 
     #test_img = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
     #test_panel = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105727_0002_MS_G.TIF"
-    flight_dir = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02"
-    run_rad_check(f"{flight_dir}/MS", f"{flight_dir}/MS_cal")
+    flight_dir = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02"
+    #apply_radiometric_correction('', f"{flight_dir}/PANEL/after_DJI_202608261056_021",ms_dir=f"{flight_dir}/PANEL/after_DJI_202608261056_021",sun_sensor=True,copy=True)
+    orig =f"{flight_dir}/PANEL/after_DJI_202608261056_021"
+    calib = f"{flight_dir}/PANEL/after_DJI_202608261056_021_cal"
+    print(calib)
+    run_rad_check(orig,calib,panel=True)
+    #run_rad_check(f"{flight_dir}/MS", f"{flight_dir}/MS_cal", panel=True)
     
     """img_path = Path(test_img)
     panel_path = Path(test_panel)

@@ -24,6 +24,8 @@ from config.sensors import get_modes, get_channels
 from utils.file_handler import find_file, first_file
 import core.sfm.odm_service as odm_service
 from core.sfm import main as sfm
+from core.results.main import get_index, visualize_index, STYLE
+from utils.raster import preview_rgb
 
 
 
@@ -659,11 +661,50 @@ def _task_monitor(uuid: str, run_dir: str):
             except Exception as ex:
                 st.error(f"Download failed: {ex}")
 
-    
 
-
-    
 
 def render_results_tab():
     st.header("5. Results")
-    st.write("Display of NDVI, Orthomosaics and GCP-RMSE.")
+    st.write("Display of Results and calulate indices.")
+
+    out_dir = load_config().get("paths", {}).get("out_dir", "")
+    run_dir = Path(out_dir) / "odm_runs"
+    runs = [r for r in sfm.list_runs(str(run_dir)) if r.get("results")] if run_dir.is_dir() else []
+    if not runs:
+        st.info("No downloaded ODM results yet.")
+        return
+
+    labels = {r["uuid"]: f"{r['name']} ({r['uuid'][:8]})" for r in runs}
+    uuid = st.selectbox("Run", list(labels), format_func=labels.get, key="res_run")
+    run = next(r for r in runs if r["uuid"] == uuid)
+    ortho = run["results"].get("orthophoto")
+    results_dir = run["results_dir"]
+
+    c1, c2 = st.columns(2)
+    c1.caption(f"{run['mode']} | {run['calibration']} | {run['n_images']} images")
+    if ortho:
+        st.image(preview_rgb(ortho), caption="Orthophoto (false colour if multispectral)")
+
+    # indices are only offered if the needed bands exist in this ortho
+    import rasterio
+    with rasterio.open(ortho) as src:
+        bands = set(src.descriptions)
+    from core.results.indices import INDICES
+    available = [n for n, (_, need) in INDICES.items() if need <= bands]
+    if not available:
+        st.info("No spectral index possible with this run (needs multispectral bands).")
+        return
+    if run.get("calibration") != "panel":
+        st.warning("Run is not panel-calibrated: values are not reflectance, indices are only indicative.")
+
+    name = st.selectbox("Index", available, key="res_index")
+    if st.button("Show index"):
+        with st.spinner(f"Computing {name}..."):
+            tif = get_index(ortho, results_dir, name)
+            st.pyplot(visualize_index(tif, name))
+
+
+
+def render_validation_tab():
+    st.header("6. Validation")
+    st.write("Calculate accuracies and validate results")

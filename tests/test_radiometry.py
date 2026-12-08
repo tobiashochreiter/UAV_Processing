@@ -137,10 +137,13 @@ if __name__ == "__main__":
     #test_panel = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105727_0002_MS_G.TIF"
     flight_dir = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02"
     #apply_radiometric_correction('', f"{flight_dir}/PANEL/after_DJI_202608261056_021",ms_dir=f"{flight_dir}/PANEL/after_DJI_202608261056_021",sun_sensor=True,copy=True)
-    orig =f"{flight_dir}/PANEL/after_DJI_202608261056_021"
-    calib = f"{flight_dir}/PANEL/after_DJI_202608261056_021_cal"
-    print(calib)
-    run_rad_check(orig,calib,panel=True)
+    
+    
+    
+    #orig =f"{flight_dir}/PANEL/after_DJI_202608261056_021"
+    #calib = f"{flight_dir}/PANEL/after_DJI_202608261056_021_cal"
+    #print(calib)
+    #run_rad_check(orig,calib,panel=True)
     #run_rad_check(f"{flight_dir}/MS", f"{flight_dir}/MS_cal", panel=True)
     
     """img_path = Path(test_img)

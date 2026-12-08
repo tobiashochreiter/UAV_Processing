@@ -20,7 +20,7 @@ st.set_page_config(page_title="UAV Processing", layout="wide", page_icon="icon.i
 st.title("Automatic UAV Data Processing")
 
 # Tabs für das Frontend
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["Precheck", "PPK","Radiometric ","SfM", "Ergebnisse & Validierung"])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Precheck", "PPK","Radiometric ","SfM", "Results", "Validation"],)
 
 with tab1:
     views.render_precheck_tab()
@@ -36,3 +36,6 @@ with tab4:
 
 with tab5:
     views.render_results_tab()
+
+with tab6:
+    views.render_validation_tab()

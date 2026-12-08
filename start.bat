@@ -1,5 +1,5 @@
 @echo off
-title UAV Processing Master
+title UAV Processing
 :: Wechselt automatisch in den Ordner, in dem diese Batch-Datei liegt
 cd /d "%~dp0"
 

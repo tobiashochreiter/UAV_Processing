@@ -65,4 +65,4 @@ odm:
   options:
     feature-quality: high
     pc-quality: medium
-    orthophoto-resolution: 5
+    orthophoto-resolution: 1

@@ -12,7 +12,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from core.results.indices import compute_index, INDICES
-from utils.raster import _preview_shape
+from utils.raster import preview_shape, read_band, read_mask
+from core.radiometry.main import REFLECTANCE_SCALE
 
 # value range and colormap per index
 STYLE = {"NDVI": (-0.2, 0.9, "RdYlGn"), 
@@ -38,13 +39,37 @@ def visualize_index(tif: str, name: str, max_size: int = 1500):
     """Return a matplotlib figure of an index GeoTIFF (downsampled while reading)."""
     vmin, vmax, cmap = STYLE.get(name, (None, None, "viridis"))
     with rasterio.open(tif) as src:
-        shape = _preview_shape(src, max_size)
+        shape = preview_shape(src, max_size)
         data = src.read(1, out_shape=shape, masked=True)
         ext = (src.bounds.left, src.bounds.right, src.bounds.bottom, src.bounds.top)
     fig, ax = plt.subplots(figsize=(9, 7))
     im = ax.imshow(data, cmap=cmap, vmin=vmin, vmax=vmax, extent=ext)
     ax.set_title(name)
     ax.set_xlabel("Easting"); ax.set_ylabel("Northing")
+    fig.colorbar(im, ax=ax, shrink=0.8)
+    return fig
+
+def index_preview(ortho: str, name: str, max_size: int = 1500):
+    """Compute an index on a downsampled copy of the ortho (fast, for display only).
+    Returns (float32 array with NaN for invalid pixels, extent)."""
+    expr, needed = INDICES[name]
+    with rasterio.open(ortho) as src:
+        bands = {n: read_band(src, n, scale=REFLECTANCE_SCALE, max_size=max_size) for n in needed}
+        valid = read_mask(src, max_size)
+        ext = (src.bounds.left, src.bounds.right, src.bounds.bottom, src.bounds.top)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        idx = eval(expr, {"__builtins__": {}}, bands)   # fixed expressions from INDICES only
+    return np.where(valid & np.isfinite(idx), idx, np.nan).astype("float32"), ext
+
+
+def plot_index(data: np.ndarray, extent, name: str):
+    """Matplotlib figure from an already computed (preview) array."""
+    vmin, vmax, cmap = STYLE.get(name, (None, None, "viridis"))
+    fig, ax = plt.subplots(figsize=(9, 7))
+    im = ax.imshow(data, cmap=cmap, vmin=vmin, vmax=vmax, extent=extent)
+    ax.set_title(f"{name} (preview)")
+    ax.set_xlabel("Easting")
+    ax.set_ylabel("Northing")
     fig.colorbar(im, ax=ax, shrink=0.8)
     return fig
 

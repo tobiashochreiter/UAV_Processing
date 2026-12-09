@@ -14,14 +14,14 @@ def band_index(src, name: str) -> int:
 def read_band(src, name: str, scale: float = 1.0, max_size: int | None = None) -> np.ndarray:
     """Read one band by name as float32 divided by `scale`.
     max_size: longest side in pixels; the raster is resampled while reading (no full load)."""
-    shape = _preview_shape(src, max_size)
+    shape = preview_shape(src, max_size)
     data = src.read(band_index(src, name), out_shape=shape, resampling=Resampling.average)
     return data.astype("float32") / scale
 
 
 def read_mask(src, max_size: int | None = None) -> np.ndarray:
     """Valid-pixel mask (alpha band or nodata) at the same preview size."""
-    shape = _preview_shape(src, max_size)
+    shape = preview_shape(src, max_size)
     return src.dataset_mask(out_shape=shape) > 0
 
 
@@ -35,7 +35,7 @@ def preview_rgb(path: str, bands=("Red", "Green", "Blue"), max_size: int = 1500,
             arrs = [read_band(src, b, max_size=max_size) for b in bands]
         else:
             idx = [1, 2, 3]
-            shape = _preview_shape(src, max_size)
+            shape = preview_shape(src, max_size)
             arrs = [src.read(i, out_shape=shape, resampling=Resampling.average).astype("float32") for i in idx]
         mask = read_mask(src, max_size)
     img = np.dstack(arrs)
@@ -45,7 +45,19 @@ def preview_rgb(path: str, bands=("Red", "Green", "Blue"), max_size: int = 1500,
     return (img * 255).astype("uint8")
 
 
-def _preview_shape(src, max_size):
+def build_overviews(path: str, factors=(2, 4, 8, 16, 32)) -> bool:
+    """Add internal overviews if missing. COGs already have them and are left untouched.
+    Returns True if overviews were built."""
+    with rasterio.open(path) as ds:
+        if ds.overviews(1):
+            return False
+    with rasterio.open(path, "r+", IGNORE_COG_LAYOUT_BREAK="YES") as ds:
+        ds.build_overviews(list(factors), Resampling.average)
+        ds.update_tags(ns="rio_overview", resampling="average")
+    return True
+
+
+def preview_shape(src, max_size):
     if not max_size or max(src.height, src.width) <= max_size:
         return (src.height, src.width)
     f = max_size / max(src.height, src.width)

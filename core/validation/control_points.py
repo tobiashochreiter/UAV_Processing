@@ -7,6 +7,8 @@ import cv2
 import numpy as np
 import pandas as pd
 import rasterio
+from rasterio.windows import Window
+import matplotlib.pyplot as plt
 from pyproj import Transformer
 
 CRS_NAMES = {"ETRS89 / UTM zone 33N": 25833}
@@ -67,7 +69,7 @@ def detect_target(rgb_path: str, x: float, y: float, radius_m: float = 10.0):
         return None
     hsv = cv2.cvtColor(img.astype(np.uint8), cv2.COLOR_RGB2HSV)
     # yellow hue ~ 20-35 in OpenCV; tune S/V thresholds on your data
-    mask = cv2.inRange(hsv, (10, 90, 90), (35, 255, 255))
+    mask = cv2.inRange(hsv, (15, 90, 90), (40, 255, 255))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     n, lab, stats, cents = cv2.connectedComponentsWithStats(mask)
     if n < 2:
@@ -78,6 +80,33 @@ def detect_target(rgb_path: str, x: float, y: float, radius_m: float = 10.0):
     X, Y = transform * (cx, cy)
     return {"x": X, "y": Y, "area_px": int(stats[best, cv2.CC_STAT_AREA]),
             "dist_m": float(np.hypot(X - x, Y - y))}
+
+
+def plot_detected_target(rgb_path: str, x: float, y: float, radius_m: float = 10.0):
+
+    target = detect_target(rgb_path,x,y,radius_m=radius_m)
+    x_det = target.get('x')
+    y_det = target.get('y')
+    with rasterio.open(rgb_path) as src:
+        r, c = src.index(x_det, y_det)
+        px = 10* int(radius_m / abs(src.res[0]))
+        win = Window(c - px, r - px, 2 * px, 2 * px)
+        img = np.dstack([
+            src.read(i, window=win, boundless=True, fill_value=0)
+            for i in (1, 2, 3)
+        ])
+        t = src.window_transform(win)
+
+    h, w = img.shape[:2]
+    xmin, ymax = t * (0, 0)
+    xmax, ymin = t * (w, h)
+
+    plt.figure(figsize=(5, 5))
+    plt.imshow(img.astype(np.uint8), extent=[xmin, xmax, ymin, ymax])
+    plt.scatter(x, y, c="red", marker="x", s=100, linewidths=2)
+    plt.axis("equal")
+    plt.show()
+
 
 
 def _remove_outliers(
@@ -100,6 +129,8 @@ def _remove_outliers(
 
     return group.loc[mask]
 
+
 if __name__ == "__main__":
     test_img = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\RGB\DJI_20260826103828_0110_D.JPG"
-    print(detect_target(test_img,840,1480))
+    #print(detect_target(test_img,840,1480))
+    plot_detected_target(test_img,840,1480)

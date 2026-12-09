@@ -4,6 +4,7 @@ Wiederverwendbare Streamlit UI-Elemente
 import streamlit as st
 import sys
 import subprocess
+from config.handler import load_config
 
 def open_folder_dialog():
     """Öffnet das native Windows-Fenster sicher über einen Subprozess (verhindert Streamlit-Crash)."""
@@ -33,3 +34,16 @@ def open_file_dialog():
     except Exception as e:
         st.error(f"Fehler beim Öffnen des Dateidialogs: {e}")
         return None
+
+
+def select_flight(key_suffix: str):
+    """Mission and flight selectboxes. Returns (mission, flight, flight_paths) or (None, None, {})."""
+    missions = load_config().get("paths", {}).get("missions", {})
+    if not missions:
+        st.warning("No missions found, execute file sorter first!")
+        return None, None, {}
+    c1, c2 = st.columns(2)
+    mission = c1.selectbox("Mission", list(missions), key=f"mission_{key_suffix}")
+    flights = missions[mission].get("flights", {})
+    flight = c2.selectbox("Flight", list(flights), key=f"flight_{key_suffix}")
+    return mission, flight, flights.get(flight, {})

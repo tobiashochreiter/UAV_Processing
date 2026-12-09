@@ -6,6 +6,7 @@ import sys
 import subprocess
 from pathlib import Path
 import streamlit as st
+import rasterio
 
 # --- WICHTIG: Pfad-Hack damit 'core' sicher gefunden wird ---
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -24,7 +25,7 @@ from config.sensors import get_modes, get_channels
 from utils.file_handler import find_file, first_file
 import core.sfm.odm_service as odm_service
 from core.sfm import main as sfm
-from core.results.main import get_index, visualize_index, STYLE
+from core.results.main import get_index, visualize_index, index_preview,plot_index, STYLE
 from utils.raster import preview_rgb
 
 
@@ -663,6 +664,15 @@ def _task_monitor(uuid: str, run_dir: str):
 
 
 
+@st.cache_data(show_spinner=False)
+def _cached_rgb_preview(path: str, mtime: float, max_size: int):
+    return preview_rgb(path, max_size=max_size)
+
+
+@st.cache_data(show_spinner=False)
+def _cached_index_preview(ortho: str, name: str, mtime: float, max_size: int):
+    return index_preview(ortho, name, max_size)
+
 def render_results_tab():
     st.header("5. Results")
     st.write("Display of Results and calulate indices.")
@@ -678,15 +688,19 @@ def render_results_tab():
     uuid = st.selectbox("Run", list(labels), format_func=labels.get, key="res_run")
     run = next(r for r in runs if r["uuid"] == uuid)
     ortho = run["results"].get("orthophoto")
+    if not ortho:
+        st.warning("This run has no orthophoto.")
+        return
     results_dir = run["results_dir"]
-
-    c1, c2 = st.columns(2)
-    c1.caption(f"{run['mode']} | {run['calibration']} | {run['n_images']} images")
+    mtime = Path(ortho).stat().st_mtime
+    
+    st.caption(f"{run['mode']} | {run['calibration']} | {run['n_images']} images")
+    max_size = st.select_slider("Preview size (px)", [750, 1500, 3000], value=1500)
     if ortho:
-        st.image(preview_rgb(ortho), caption="Orthophoto (false colour if multispectral)")
+        st.image(_cached_rgb_preview(ortho, mtime, max_size), caption="Orthophoto (false colour if multispectral)")
 
     # indices are only offered if the needed bands exist in this ortho
-    import rasterio
+
     with rasterio.open(ortho) as src:
         bands = set(src.descriptions)
     from core.results.indices import INDICES
@@ -698,10 +712,12 @@ def render_results_tab():
         st.warning("Run is not panel-calibrated: values are not reflectance, indices are only indicative.")
 
     name = st.selectbox("Index", available, key="res_index")
-    if st.button("Show index"):
-        with st.spinner(f"Computing {name}..."):
+    data, extent = _cached_index_preview(ortho, name, mtime, max_size)
+    st.pyplot(plot_index(data, extent, name))
+    if st.button("Compute full-resolution index (GeoTIFF)"):
+        with st.spinner(f"Computing {name} in full resolution..."):
             tif = get_index(ortho, results_dir, name)
-            st.pyplot(visualize_index(tif, name))
+        st.success(f"Saved: {tif}")
 
 
 

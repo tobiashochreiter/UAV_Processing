@@ -4,6 +4,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 import shutil
 import rasterio
 from utils.file_handler import dir_to_paths
+from utils.raster import build_overviews
 
 def make_test_subset(src_dirs, dst_dir, first_id, last_id):
     """Copy all files of captures first_id..last_id into dst_dir."""
@@ -37,10 +38,15 @@ def check_orthofoto(path):
             print(i, src.tags(i))
 
 if __name__ =="__main__":
-    test_uuid = "ed9836d2-2d84-4cd2-aad5-f453680f7f47"
-    test_ortho =     path = fr"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\odm_runs\{test_uuid}\results\odm_orthophoto\odm_orthophoto.tif"
+    test_uuid = "8d118af1-1851-4de3-9301-9008adf3e34b"
+    test_ortho =  fr"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\odm_runs\{test_uuid}\results\odm_orthophoto\odm_orthophoto.tif"
+    build_overviews(test_ortho)
+    #check_orthofoto(test_ortho)
 
-    check_orthofoto(test_ortho)
+
+    #import rasterio
+    #with rasterio.open(test_ortho) as ds:
+    #    print(ds.overviews(1)) 
 
     #rgb_dir = ""
     #ms_dir = ""

@@ -14,6 +14,7 @@ import time
 import core.sfm.odm_service as odm_service
 from config.handler import get_config_odm, ODM_PRESETS
 from utils.file_handler import collect_images, count_images_per_channel
+from utils.raster import build_overviews
 from config.sensors import resolve_channels, get_channels
 
 
@@ -286,6 +287,15 @@ def download_results(uuid: str, run_dir: str, progress_callback=None) -> dict:
     task.download_assets(str(results_dir), progress_callback=progress_callback)
 
     found = find_results(results_dir)
+    
+    for key in ("orthophoto", "dsm"):
+        if key in found:
+            try:
+                build_overviews(found[key])
+            except Exception as ex:
+                # Not critical: previews are just slower without overviews
+                print(f"[SfM] Could not build overviews for {key}: {ex}")
+
     update_run_info(run_dir, uuid, results_dir=str(results_dir), results=found)
     return found
 

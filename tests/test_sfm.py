@@ -40,8 +40,8 @@ def check_orthofoto(path):
 if __name__ =="__main__":
     test_uuid = "8d118af1-1851-4de3-9301-9008adf3e34b"
     test_ortho =  fr"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\odm_runs\{test_uuid}\results\odm_orthophoto\odm_orthophoto.tif"
-    build_overviews(test_ortho)
-    #check_orthofoto(test_ortho)
+    #build_overviews(test_ortho)
+    check_orthofoto(test_ortho)
 
 
     #import rasterio

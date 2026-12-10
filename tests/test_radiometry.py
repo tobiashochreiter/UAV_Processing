@@ -127,17 +127,20 @@ def check_vignetting(path):
 if __name__ == "__main__":
 
     vig_path = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS_cal\DJI_20260826103532_0022_MS_NIR.TIF"
-    #check_vignetting(vig_path)
+    check_vignetting(vig_path)
     #with exiftool.ExifToolHelper(executable=r".\bin\exiftool\exiftool.exe") as et:
         #meta = et.get_tags(vig_path, VIGNETTE_TAGS)[0]
     #print(meta["XMP:VignettingPolynomial"], type(meta["XMP:VignettingPolynomial"]))
     #print(read_vignetting(meta))
 
+
+
+
     #test_img = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\DJI_202608261030_020_Doesen-M3multispectral02\MS\DJI_20260826103450_0001_MS_G.TIF"
-    #test_panel = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105727_0002_MS_G.TIF"
+    test_panel = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02\PANEL\after_DJI_202608261056_021\DJI_20260826105727_0002_MS_G.TIF"
     flight_dir = r"C:\Users\tobia\Desktop\Uni\Masterarbeit\Testflug\Doesen_sorted_images\2026-08-26_Doesen-M3multispectral02"
     #apply_radiometric_correction('', f"{flight_dir}/PANEL/after_DJI_202608261056_021",ms_dir=f"{flight_dir}/PANEL/after_DJI_202608261056_021",sun_sensor=True,copy=True)
-    
+    plot_panel_pos(test_panel)
     
     
     #orig =f"{flight_dir}/PANEL/after_DJI_202608261056_021"
